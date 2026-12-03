@@ -1,0 +1,310 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		B1000001 /* ProxyCoreKit.h in Headers */ = {isa = PBXBuildFile; fileRef = B1000011 /* ProxyCoreKit.h */; settings = {ATTRIBUTES = (Public, ); }; };
+		B1000002 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000012 /* Models.swift */; };
+		B1000003 /* ProxyCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000013 /* ProxyCore.swift */; };
+		B1000004 /* ProxyCoreURLProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000014 /* ProxyCoreURLProtocol.swift */; };
+		B1000005 /* DesktopDiscovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000015 /* DesktopDiscovery.swift */; };
+		B1000006 /* WebSocketClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000016 /* WebSocketClient.swift */; };
+		B1000007 /* ShakeDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000017 /* ShakeDetector.swift */; };
+		B1000008 /* InspectorSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000018 /* InspectorSheetView.swift */; };
+		B1000009 /* QRScannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000019 /* QRScannerView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		B1000010 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B1000011 /* ProxyCoreKit.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ProxyCoreKit.h; sourceTree = "<group>"; };
+		B1000012 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Models.swift; path = ../Sources/ProxyCoreKit/Models.swift; sourceTree = "<group>"; };
+		B1000013 /* ProxyCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ProxyCore.swift; path = ../Sources/ProxyCoreKit/ProxyCore.swift; sourceTree = "<group>"; };
+		B1000014 /* ProxyCoreURLProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ProxyCoreURLProtocol.swift; path = ../Sources/ProxyCoreKit/ProxyCoreURLProtocol.swift; sourceTree = "<group>"; };
+		B1000015 /* DesktopDiscovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DesktopDiscovery.swift; path = ../Sources/ProxyCoreKit/DesktopDiscovery.swift; sourceTree = "<group>"; };
+		B1000016 /* WebSocketClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WebSocketClient.swift; path = ../Sources/ProxyCoreKit/WebSocketClient.swift; sourceTree = "<group>"; };
+		B1000017 /* ShakeDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ShakeDetector.swift; path = ../Sources/ProxyCoreKit/Inspector/ShakeDetector.swift; sourceTree = "<group>"; };
+		B1000018 /* InspectorSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = InspectorSheetView.swift; path = ../Sources/ProxyCoreKit/Inspector/InspectorSheetView.swift; sourceTree = "<group>"; };
+		B1000019 /* QRScannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = QRScannerView.swift; path = ../Sources/ProxyCoreKit/Inspector/QRScannerView.swift; sourceTree = "<group>"; };
+		B1000020 /* ProxyCoreKit.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = ProxyCoreKit.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		B1000040 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		B1000050 = {
+			isa = PBXGroup;
+			children = (
+				B1000051 /* ProxyCoreKit */,
+				B1000052 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		B1000051 /* ProxyCoreKit */ = {
+			isa = PBXGroup;
+			children = (
+				B1000010 /* Info.plist */,
+				B1000011 /* ProxyCoreKit.h */,
+				B1000012 /* Models.swift */,
+				B1000013 /* ProxyCore.swift */,
+				B1000014 /* ProxyCoreURLProtocol.swift */,
+				B1000015 /* DesktopDiscovery.swift */,
+				B1000016 /* WebSocketClient.swift */,
+				B1000017 /* ShakeDetector.swift */,
+				B1000018 /* InspectorSheetView.swift */,
+				B1000019 /* QRScannerView.swift */,
+			);
+			name = ProxyCoreKit;
+			sourceTree = "<group>";
+		};
+		B1000052 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				B1000020 /* ProxyCoreKit.framework */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXHeadersBuildPhase section */
+		B1000043 /* Headers */ = {
+			isa = PBXHeadersBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B1000001 /* ProxyCoreKit.h in Headers */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXHeadersBuildPhase section */
+
+/* Begin PBXNativeTarget section */
+		B1000060 /* ProxyCoreKit */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B1000071 /* Build configuration list for PBXNativeTarget "ProxyCoreKit" */;
+			buildPhases = (
+				B1000043 /* Headers */,
+				B1000041 /* Sources */,
+				B1000040 /* Frameworks */,
+				B1000042 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ProxyCoreKit;
+			productName = ProxyCoreKit;
+			productReference = B1000020 /* ProxyCoreKit.framework */;
+			productType = "com.apple.product-type.framework";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		B1000070 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					B1000060 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+				};
+			};
+			buildConfigurationList = B1000072 /* Build configuration list for PBXProject "ProxyCoreKit" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = B1000050;
+			productRefGroup = B1000052 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				B1000060 /* ProxyCoreKit */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		B1000042 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		B1000041 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B1000002 /* Models.swift in Sources */,
+				B1000003 /* ProxyCore.swift in Sources */,
+				B1000004 /* ProxyCoreURLProtocol.swift in Sources */,
+				B1000005 /* DesktopDiscovery.swift in Sources */,
+				B1000006 /* WebSocketClient.swift in Sources */,
+				B1000007 /* ShakeDetector.swift in Sources */,
+				B1000008 /* InspectorSheetView.swift in Sources */,
+				B1000009 /* QRScannerView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		B1000090 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				ONLY_ACTIVE_ARCH = NO;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		B1000091 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				ONLY_ACTIVE_ARCH = NO;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 6.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		B1000092 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUILD_LIBRARY_FOR_DISTRIBUTION = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEFINES_MODULE = YES;
+				DYLIB_COMPATIBILITY_VERSION = 1;
+				DYLIB_CURRENT_VERSION = 1;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MACH_O_TYPE = mh_dylib;
+				MARKETING_VERSION = 3.2.1;
+				ONLY_ACTIVE_ARCH = NO;
+				PRODUCT_BUNDLE_IDENTIFIER = com.erul98.ProxyCoreKit;
+				PRODUCT_MODULE_NAME = ProxyCoreKit;
+				PRODUCT_NAME = ProxyCoreKit;
+				SKIP_INSTALL = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		B1000093 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUILD_LIBRARY_FOR_DISTRIBUTION = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEFINES_MODULE = YES;
+				DYLIB_COMPATIBILITY_VERSION = 1;
+				DYLIB_CURRENT_VERSION = 1;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MACH_O_TYPE = mh_dylib;
+				MARKETING_VERSION = 3.2.1;
+				ONLY_ACTIVE_ARCH = NO;
+				PRODUCT_BUNDLE_IDENTIFIER = com.erul98.ProxyCoreKit;
+				PRODUCT_MODULE_NAME = ProxyCoreKit;
+				PRODUCT_NAME = ProxyCoreKit;
+				SKIP_INSTALL = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		B1000071 /* Build configuration list for PBXNativeTarget "ProxyCoreKit" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B1000092 /* Debug */,
+				B1000093 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B1000072 /* Build configuration list for PBXProject "ProxyCoreKit" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B1000090 /* Debug */,
+				B1000091 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = B1000070 /* Project object */;
+}

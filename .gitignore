@@ -1,0 +1,27 @@
+# Build outputs
+/dist/
+ui/dist/
+engine/internal/webui/dist/*
+!engine/internal/webui/dist/.gitkeep
+*.exe
+*.dmg
+*.xcarchive
+desktop/macos/ProxyCoreMac/Resources/proxycore-engine
+
+# UI
+ui/node_modules/
+ui/tsconfig.tsbuildinfo
+
+# iOS SwiftPM & Xcode
+mobile-sdk/ios/ProxyCoreKit/.build/
+mobile-sdk/ios/ProxyCoreKit/.swiftpm/
+**/xcuserdata/
+
+# Android Gradle
+mobile-sdk/android/.gradle/
+mobile-sdk/android/local.properties
+mobile-sdk/android/**/build/
+
+# OS / Editor
+.DS_Store
+*.swp
