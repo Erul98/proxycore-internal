@@ -11,7 +11,7 @@ import (
 //go:embed all:dist
 var embeddedFS embed.FS
 
-// Handler serves the embedded React v3.1 Desktop UI with SPA fallback.
+// Handler serves the embedded React Desktop UI with SPA fallback.
 func Handler() http.Handler {
 	sub, err := fs.Sub(embeddedFS, "dist")
 	if err != nil {

@@ -1,4 +1,4 @@
-# Spec 03 — Desktop UI v3.1 (`ui/`)
+# Spec 03 — Desktop UI v3.2.1 (`ui/`)
 
 ## 1. Tech Stack & Visual Theme
 - **React 19 + TypeScript + Vite + Tailwind CSS v4** (`slate-950` / `slate-900` dark theme with `cyan` active/handoff accents and `purple` Map Local Sync accents).
@@ -20,7 +20,7 @@
 ## 4. Virtualized Traffic Table (`TrafficTable.tsx`)
 - Newest-first virtualized rows (`Method`, `Status`, `Source` badge `iOS SDK` / `Android SDK` / `MITM`, `Path` + purple `MOCK` badge + `Host`, `Time ms`).
 - **Auto-Scroll Lock**: Header `Auto` / `Locked` toggle; scrolling down locks scroll and counts incoming flows, displaying a floating cyan **`New requests (N)`** pill to jump back to top.
-- **Handoff Highlight**: Flows received via `flow.handoff` scroll into view with a glowing cyan highlight (`ring-2 ring-cyan-400 shadow-[0_0_20px_rgba(34,211,238,0.3)]`) and auto-select in the Inspector.
+- **Handoff Highlight**: Flows received via `HANDOFF_HIGHLIGHT` (alias `flow.handoff`) scroll into view with a glowing cyan highlight (`ring-2 ring-cyan-400 shadow-[0_0_20px_rgba(34,211,238,0.3)]`) and auto-select in the Inspector.
 
 ## 5. Resizable Split Inspector (`SplitInspector.tsx` & `JsonTreeViewer.tsx`)
 - Resizes horizontally (width) or vertically (height) matching the active `layoutMode`.

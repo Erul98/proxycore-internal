@@ -78,7 +78,7 @@ func main() {
 	}
 
 	// 5. Advertise _proxycore._tcp over LAN mDNS.
-	mdnsAdv, err := discovery.StartMDNS(*hubPort, *proxyPort, adapter.OSName())
+	mdnsAdv, err := discovery.StartMDNS(hub.EngineVersion, *hubPort, *proxyPort, adapter.OSName())
 	if err != nil {
 		log.Printf("[mDNS] Warning: %v (continuing without mDNS)", err)
 	}

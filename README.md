@@ -10,7 +10,7 @@ Mobile SDK chặn request trực tiếp trong app (`#if DEBUG` / `debugImplement
 | :--- | :--- | :--- |
 | **Desktop Hub (UI + REST + WS)** | `0.0.0.0:8081` | Web UI, `/ws/ui`, `/ws/sdk-ingest` |
 | **MITM Fallback Proxy** | `0.0.0.0:8888` | Tự sinh Root CA tại `~/.proxycore/ca.crt` |
-| **mDNS Discovery** | `_proxycore._tcp` (`local.`) | TXT: `version=3.1`, `ws_port=8081`, `proxy_port=8888` |
+| **mDNS Discovery** | `_proxycore._tcp` (`local.`) | TXT: `version=3.2.1`, `ws_port=8081`, `proxy_port=8888` |
 | **QR Fallback URI** | `ws://<LAN_IP>:8081/ws/sdk-ingest` | Dùng khi Wi-Fi chặn multicast UDP `:5353` |
 
 ---
@@ -27,6 +27,8 @@ pod 'ProxyCoreKit', :git => 'https://github.com/Erul98/ProxyCoreKit.git', :tag =
 
 #### Cách 2: Swift Package Manager (Binary XCFramework hoặc local package)
 - Binary XCFramework repo: `https://github.com/Erul98/ProxyCoreKit.git` (tag `3.2.1`)
+
+> Repo `Erul98/ProxyCoreKit` được cập nhật thủ công từ `ProxyCoreKit.xcframework.zip` trong GitHub Release; CI của repo này không tự đẩy Pod/SPM.
 - Hoặc local package: `mobile-sdk/ios/ProxyCoreKit`
 
 #### Khởi tạo trong `AppDelegate` / `App.init()`
@@ -51,7 +53,24 @@ ProxyCore.configure(sessionConfiguration: config)
 
 ### Android (`proxycore-android` — v3.2.1, Gradle Multi-Module, minSdk 24)
 
-#### Cách 1: Gradle multi-module nội bộ hoặc Maven Local (`publishToMavenLocal`)
+#### Cách 1: Gradle multi-module nội bộ, Maven Local (`publishToMavenLocal`) hoặc GitHub Packages
+GitHub Packages bắt buộc xác thực, kể cả khi chỉ đọc. Thêm repository vào `settings.gradle.kts` (token cần quyền `read:packages`):
+```kotlin
+dependencyResolutionManagement {
+    repositories {
+        maven {
+            url = uri("https://maven.pkg.github.com/Erul98/proxycore-internal")
+            credentials {
+                username = providers.gradleProperty("gpr.user").orNull ?: System.getenv("GITHUB_ACTOR")
+                password = providers.gradleProperty("gpr.key").orNull ?: System.getenv("GITHUB_TOKEN")
+            }
+        }
+    }
+}
+```
+
+> CI không chạy `publish`; gói trên GitHub Packages phải được đẩy thủ công bằng `./gradlew publish` (cần `GITHUB_ACTOR` + `GITHUB_TOKEN` có quyền `write:packages`).
+
 ```kotlin
 // Nếu dùng từ Maven Local / GitHub Packages (io.github.erul98):
 dependencies {
@@ -85,6 +104,7 @@ val client = OkHttpClient.Builder()
 
 1. **Khởi chạy Desktop Hub**:
    - **macOS Native App (`ProxyCoreMac`):** Mở `ProxyCore.app` từ `ProxyCore-Direct.dmg` (hoặc build bằng `make mac-dmg`).
+     > ⚠️ DMG build từ CI **chưa ký Developer ID và chưa notarize**, Gatekeeper sẽ chặn lần mở đầu. Chuột phải `ProxyCore.app` → **Open**, hoặc chạy `xattr -dr com.apple.quarantine /Applications/ProxyCore.app`.
    - **Single binary CLI:** Tải `proxycore-darwin-arm64`, `proxycore-darwin-amd64`, hoặc `proxycore-windows-amd64.exe` từ GitHub Releases và chạy trực tiếp — trình duyệt tự mở `http://127.0.0.1:8081`.
 2. **Kết nối điện thoại (Zero-Cert)**:
    - **macOS / Wi-Fi thông thường:** App debug tự tìm Desktop qua Bonjour/mDNS (`_proxycore._tcp`).
