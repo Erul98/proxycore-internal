@@ -15,7 +15,7 @@ import (
 	"github.com/company/proxycore-internal/engine/internal/store"
 )
 
-const EngineVersion = "3.2.0"
+const EngineVersion = "3.2.1"
 
 // RESTServer exposes the /api/* endpoints for the Desktop UI and automation.
 type RESTServer struct {
@@ -75,6 +75,10 @@ func (s *RESTServer) RegisterRoutes(mux *http.ServeMux, uiHandler http.Handler) 
 	mux.HandleFunc("POST /api/rules", s.handleCreateRule)
 	mux.HandleFunc("PUT /api/rules/{id}", s.handleUpdateRule)
 	mux.HandleFunc("DELETE /api/rules/{id}", s.handleDeleteRule)
+
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
+		writeError(w, http.StatusNotFound, "API endpoint not found")
+	})
 
 	if uiHandler != nil {
 		mux.Handle("/", uiHandler)

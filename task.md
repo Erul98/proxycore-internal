@@ -1,27 +1,33 @@
-# ProxyCore Hybrid v3.1 — Master Execution Checklist
+# ProxyCore Hybrid v3.2.1 — Master Execution Checklist
 
 ## Phase 1: Specs & Go Cross-Platform Engine
 - [x] Khởi tạo monorepo (`specs/`, `engine/`, `ui/`, `mobile-sdk/ios/`, `mobile-sdk/android/`)
 - [x] Viết `specs/02-api-contract.md` chốt schema `TrafficFlow` & WebSocket protocol
 - [x] Implement `engine/internal/osadapter/` (`darwin` + `windows` build tags)
 - [x] Implement Go Dual WebSocket Hub (`/ws/sdk-ingest`, `/ws/ui`) + Ring Buffer (2,000 items)
-- [x] Implement mDNS Advertiser (`_proxycore._tcp`) + MITM Fallback (`:8888`) + Map Local Engine
+- [x] Implement mDNS Advertiser (`_proxycore._tcp`) + MITM Fallback (`:8888`) + Map Local Engine (`rules.json`)
+- [x] Gia cố Go Hub: trả 404 JSON cho `/api/*` không tồn tại & gia hạn WebSocket `SetReadDeadline` trên frame nhận được
 
-## Phase 2: Desktop UI v3.1 (React + Vite + Tailwind + Zustand)
+## Phase 2: Desktop UI v3.1 & Native macOS App (`ProxyCoreMac`)
 - [x] Setup project `ui/` & Zustand store kết nối WebSocket + `GET /api/system/info`
 - [x] Xây dựng OS-Aware Header/Shortcuts (macOS `⌘` vs Windows 11 `Ctrl`)
 - [x] Xây dựng Domain/Device Sidebar (Pin Domain, Pinned Only filter)
 - [x] Xây dựng Virtualized Traffic Table + Auto-Scroll Lock + Handoff Highlight
 - [x] Xây dựng Resizable Split Inspector + JSON Tree Viewer (Search/Collapse) + Copy cURL/Jira
 - [x] Xây dựng Modal Connect & Certs (QR Fallback) + Modal Map Local Sync
+- [x] Xây dựng macOS native wrapper `desktop/macos/` (`ProxyCoreMac`, universal Go engine + `Direct .dmg` & `TestFlight` schemes)
 
-## Phase 3: Mobile In-App SDKs
+## Phase 3: Mobile In-App SDKs & Distribution
 - [x] iOS `ProxyCoreKit` (SPM): `ProxyCoreURLProtocol` + `NWBrowser` + `#if DEBUG` guard
-- [x] iOS In-App SwiftUI Sheet (Shake-to-Open + Send to Desktop)
+- [x] iOS In-App SwiftUI Sheet (Shake-to-Open + QR Scanner + Headers/cURL/Jira + Send to Desktop)
+- [x] Đóng gói `ProxyCoreKit.xcframework` & phát hành CocoaPods/SPM tại `Erul98/ProxyCoreKit` (`3.2.1`) + `ProxyCoreDemo`
 - [x] Android `proxycore-debug`: OkHttp Interceptor + `NsdManager` + Floating Bubble
 - [x] Android `proxycore-no-op`: Release-safe empty stub
+- [x] Cấu hình `maven-publish` cho `:proxycore-debug` & `:proxycore-no-op` (`io.github.erul98:*:3.2.1`)
 
 ## Phase 4: Packaging & Rollout
 - [x] Cấu hình `go:embed` đóng gói UI vào Go binary (Single Executable)
-- [x] Thiết lập GitHub Actions build song song macOS (ARM64/AMD64) & Windows (AMD64)
-- [ ] Chạy UAT thực tế với 2 QA trên Wi-Fi văn phòng
+- [x] Thiết lập & nâng cấp GitHub Actions (`release.yml`) build UI, iOS XCFramework, Android AARs, Go matrix & `ProxyCore-Direct.dmg`
+- [x] Đẩy mã nguồn lên Private repository `Erul98/proxycore-internal`
+- [ ] Ký `Developer ID Application` & Notarize `ProxyCore-Direct.dmg` (hoặc upload TestFlight trên App Store Connect)
+- [ ] Chạy UAT thực tế với 2 QA trên Wi-Fi văn phòng (macOS + Windows 11 + iOS/Android máy thật)

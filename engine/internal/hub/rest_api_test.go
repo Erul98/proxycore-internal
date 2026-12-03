@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/company/proxycore-internal/engine/internal/model"
@@ -113,5 +114,47 @@ func TestRESTServer_SystemInfoFlowsAndRules(t *testing.T) {
 	}
 	if !sandboxedInfo.Sandboxed || sandboxedInfo.CertPath != "/tmp/nonexistent.crt" {
 		t.Fatalf("expected sandboxed=true and certPath=/tmp/nonexistent.crt, got %+v", sandboxedInfo)
+	}
+}
+
+func TestRESTServer_UnknownAPIReturns404NotSPA(t *testing.T) {
+	ring := store.NewRingBuffer(store.DefaultMaxFlows)
+	ruleEngine, err := rules.NewEngine("")
+	if err != nil {
+		t.Fatalf("NewEngine failed: %v", err)
+	}
+	wsHub := NewWSHub(ring, ruleEngine)
+	srv := NewRESTServer(wsHub, ring, ruleEngine, &mockOSAdapter{}, 8081, 8888, "/tmp/nonexistent.crt")
+
+	dummyUIHandler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("<!doctype html><html><body>SPA</body></html>"))
+	})
+
+	mux := http.NewServeMux()
+	srv.RegisterRoutes(mux, dummyUIHandler)
+	handler := WithCORS(mux)
+
+	// Unknown /api/* route must return 404 JSON instead of falling back to SPA HTML.
+	req := httptest.NewRequest(http.MethodGet, "/api/non-existent", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 on unknown /api/ route, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.Contains(ct, "application/json") {
+		t.Fatalf("expected application/json Content-Type on 404, got %q", ct)
+	}
+	if !strings.Contains(rec.Body.String(), "API endpoint not found") {
+		t.Fatalf("expected JSON error message 'API endpoint not found', got %q", rec.Body.String())
+	}
+
+	// Non-API path should still fall back to UI SPA handler.
+	req = httptest.NewRequest(http.MethodGet, "/dashboard", nil)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "SPA") {
+		t.Fatalf("expected 200 SPA fallback for /dashboard, got %d (%s)", rec.Code, rec.Body.String())
 	}
 }

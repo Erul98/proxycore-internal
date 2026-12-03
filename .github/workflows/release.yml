@@ -1,4 +1,4 @@
-name: Release ProxyCore Hybrid v3.1
+name: Release ProxyCore Hybrid v3.2
 
 on:
   push:
@@ -40,7 +40,7 @@ jobs:
           path: engine/internal/webui/dist
 
   test-ios-sdk:
-    name: iOS ProxyCoreKit (Swift 6)
+    name: iOS ProxyCoreKit (Swift 6 & XCFramework)
     runs-on: macos-15
     steps:
       - name: Checkout repository
@@ -50,8 +50,19 @@ jobs:
         working-directory: mobile-sdk/ios/ProxyCoreKit
         run: swift test
 
+      - name: Build ProxyCoreKit.xcframework
+        run: |
+          chmod +x mobile-sdk/ios/ProxyCoreKit/scripts/build_xcframework.sh
+          ./mobile-sdk/ios/ProxyCoreKit/scripts/build_xcframework.sh
+
+      - name: Upload ProxyCoreKit XCFramework zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: ProxyCoreKit-xcframework
+          path: dist/ProxyCoreKit.xcframework.zip
+
   test-android-sdk:
-    name: Android SDK (Debug Tests & No-Op Release AAR)
+    name: Android SDK (Debug Tests & Release AARs)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -69,11 +80,17 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Test proxycore-debug & Assemble proxycore-no-op
+      - name: Test proxycore-debug & Assemble Release AARs
         working-directory: mobile-sdk/android
         run: |
           chmod +x gradlew
-          ./gradlew :proxycore-debug:testDebugUnitTest :proxycore-no-op:assembleRelease
+          ./gradlew :proxycore-debug:testDebugUnitTest :proxycore-debug:assembleRelease :proxycore-no-op:assembleRelease
+
+      - name: Upload Debug AAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: proxycore-debug-aar
+          path: mobile-sdk/android/proxycore-debug/build/outputs/aar/proxycore-debug-release.aar
 
       - name: Upload Release No-Op AAR
         uses: actions/upload-artifact@v4
@@ -142,9 +159,46 @@ jobs:
           name: ${{ matrix.binary_name }}
           path: dist/${{ matrix.binary_name }}
 
+  build-macos-app:
+    name: macOS Native App (ProxyCore-Direct.dmg)
+    needs: [build-ui]
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+
+      - name: Download built WebUI assets
+        uses: actions/download-artifact@v4
+        with:
+          name: webui-dist
+          path: engine/internal/webui/dist
+
+      - name: Install UI dependencies & Build ProxyCore-Direct.dmg
+        run: |
+          (cd ui && (npm ci || npm install))
+          make mac-dmg
+
+      - name: Upload ProxyCore-Direct.dmg
+        uses: actions/upload-artifact@v4
+        with:
+          name: ProxyCore-Direct-dmg
+          path: dist/ProxyCore-Direct.dmg
+
   release:
     name: Publish GitHub Release
-    needs: [build-engine, test-ios-sdk, test-android-sdk]
+    needs: [build-engine, test-ios-sdk, test-android-sdk, build-macos-app]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:

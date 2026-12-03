@@ -187,6 +187,7 @@ func (h *WSHub) readSDKPump(client *wsClient) {
 		if err != nil {
 			return
 		}
+		_ = client.conn.SetReadDeadline(time.Now().Add(pongWait))
 
 		var msg model.WSMessage
 		if err := json.Unmarshal(raw, &msg); err != nil {
@@ -282,6 +283,7 @@ func (h *WSHub) readUIPump(client *wsClient) {
 		if err != nil {
 			return
 		}
+		_ = client.conn.SetReadDeadline(time.Now().Add(pongWait))
 		var msg model.WSMessage
 		if err := json.Unmarshal(raw, &msg); err != nil {
 			continue
