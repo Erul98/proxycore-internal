@@ -109,12 +109,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
+          - os: ubuntu-latest
             goos: darwin
             goarch: arm64
             target_name: darwin-arm64
             binary_name: proxycore-darwin-arm64
-          - os: macos-14
+          - os: ubuntu-latest
             goos: darwin
             goarch: amd64
             target_name: darwin-amd64
@@ -140,11 +140,15 @@ jobs:
           name: webui-dist
           path: engine/internal/webui/dist
 
-      - name: Go Mod Tidy & Unit Tests
+      - name: Go Mod Tidy
         working-directory: engine
-        run: |
-          go mod tidy
-          go test -v ./...
+        run: go mod tidy
+
+      # Darwin targets are cross-compiled on Linux (CGO_ENABLED=0); unit tests run natively on the Windows runner.
+      - name: Go Unit Tests
+        if: matrix.goos == 'windows'
+        working-directory: engine
+        run: go test -v ./...
 
       - name: Build Binary (${{ matrix.target_name }})
         working-directory: engine
