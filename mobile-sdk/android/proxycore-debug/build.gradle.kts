@@ -46,7 +46,7 @@ afterEvaluate {
                 from(components["release"])
                 groupId = "io.github.erul98"
                 artifactId = "proxycore-debug"
-                version = "3.3.0"
+                version = "3.3.1"
             }
         }
         repositories {
