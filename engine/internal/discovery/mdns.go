@@ -16,7 +16,7 @@ type Advertiser struct {
 }
 
 // StartMDNS registers `_proxycore._tcp` on `local.` with canonical TXT records.
-func StartMDNS(hubPort, proxyPort int, osName string) (*Advertiser, error) {
+func StartMDNS(version string, hubPort, proxyPort int, osName string) (*Advertiser, error) {
 	hostname, err := os.Hostname()
 	if err != nil || hostname == "" {
 		hostname = "proxycore-hub"
@@ -24,7 +24,7 @@ func StartMDNS(hubPort, proxyPort int, osName string) (*Advertiser, error) {
 
 	instanceName := fmt.Sprintf("ProxyCore (%s)", hostname)
 	txtRecords := []string{
-		"version=3.1",
+		fmt.Sprintf("version=%s", version),
 		fmt.Sprintf("ws_port=%d", hubPort),
 		fmt.Sprintf("proxy_port=%d", proxyPort),
 		fmt.Sprintf("os=%s", osName),
