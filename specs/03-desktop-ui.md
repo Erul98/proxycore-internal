@@ -1,4 +1,4 @@
-# Spec 03 — Desktop UI v3.2.1 (`ui/`)
+# Spec 03 — Desktop UI v3.3.0 (`ui/`)
 
 ## 1. Tech Stack & Visual Theme
 - **React 19 + TypeScript + Vite + Tailwind CSS v4** (`slate-950` / `slate-900` dark theme with `cyan` active/handoff accents and `purple` Map Local Sync accents).

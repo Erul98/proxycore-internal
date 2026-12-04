@@ -15,7 +15,7 @@ import (
 	"github.com/company/proxycore-internal/engine/internal/store"
 )
 
-const EngineVersion = "3.2.1"
+const EngineVersion = "3.3.0"
 
 // RESTServer exposes the /api/* endpoints for the Desktop UI and automation.
 type RESTServer struct {

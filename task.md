@@ -1,4 +1,4 @@
-# ProxyCore Hybrid v3.2.1 — Master Execution Checklist
+# ProxyCore Hybrid v3.3.0 — Master Execution Checklist
 
 ## Phase 1: Specs & Go Cross-Platform Engine
 - [x] Khởi tạo monorepo (`specs/`, `engine/`, `ui/`, `mobile-sdk/ios/`, `mobile-sdk/android/`)
@@ -8,7 +8,7 @@
 - [x] Implement mDNS Advertiser (`_proxycore._tcp`) + MITM Fallback (`:8888`) + Map Local Engine (`rules.json`)
 - [x] Gia cố Go Hub: trả 404 JSON cho `/api/*` không tồn tại & gia hạn WebSocket `SetReadDeadline` trên frame nhận được
 
-## Phase 2: Desktop UI v3.2.1 & Native macOS App (`ProxyCoreMac`)
+## Phase 2: Desktop UI v3.3.0 & Native macOS App (`ProxyCoreMac`)
 - [x] Setup project `ui/` & Zustand store kết nối WebSocket + `GET /api/system/info`
 - [x] Xây dựng OS-Aware Header/Shortcuts (macOS `⌘` vs Windows 11 `Ctrl`)
 - [x] Xây dựng Domain/Device Sidebar (Pin Domain, Pinned Only filter)
@@ -20,15 +20,15 @@
 ## Phase 3: Mobile In-App SDKs & Distribution
 - [x] iOS `ProxyCoreKit` (SPM): `ProxyCoreURLProtocol` + `NWBrowser` + `#if DEBUG` guard
 - [x] iOS In-App SwiftUI Sheet (Shake-to-Open + QR Scanner + Headers/cURL/Jira + Send to Desktop)
-- [x] Đóng gói `ProxyCoreKit.xcframework` & phát hành CocoaPods/SPM tại `Erul98/ProxyCoreKit` (`3.2.1`) + `ProxyCoreDemo`
+- [x] Đóng gói `ProxyCoreKit.xcframework` & phát hành CocoaPods/SPM tại `Erul98/ProxyCoreKit` (`3.3.0`) + `ProxyCoreDemo`
 - [x] Android `proxycore-debug`: OkHttp Interceptor + `NsdManager` + Floating Bubble
 - [x] Android `proxycore-no-op`: Release-safe empty stub
-- [x] Cấu hình `maven-publish` cho `:proxycore-debug` & `:proxycore-no-op` (`io.github.erul98:*:3.2.1`)
+- [x] Cấu hình `maven-publish` cho `:proxycore-debug` & `:proxycore-no-op` (`io.github.erul98:*:3.3.0`)
 - [ ] Tự động `gradle publish` lên GitHub Packages trong CI (hiện publish thủ công)
 - [x] iOS SDK: bỏ `#if DEBUG`, trơ tới khi `start`; bắt mọi `URLSession` (`interceptAllSessions`); ẩn header/khóa nhạy cảm (`RedactionPolicy`)
 - [x] Ghép cặp SDK ↔ Hub bằng HMAC (`AUTH_CHALLENGE` / `AUTH_RESPONSE`, QR `?pk=`), Hub giới hạn UI/API trong máy local (iOS + Android + Hub + Desktop UI)
 - [ ] Android SDK: ẩn header/khóa nhạy cảm như iOS
-- [ ] Nâng version (EngineVersion, podspec, Gradle, UI) và phát hành XCFramework mới lên `Erul98/ProxyCoreKit`
+- [x] Nâng version 3.3.0 (EngineVersion, podspec, Gradle, UI, macOS) và phát hành XCFramework mới lên `Erul98/ProxyCoreKit`
 
 ## Phase 4: Packaging & Rollout
 - [x] Cấu hình `go:embed` đóng gói UI vào Go binary (Single Executable)

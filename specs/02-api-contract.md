@@ -1,4 +1,4 @@
-# ProxyCore Hybrid v3.2.1 — API & Protocol Contract
+# ProxyCore Hybrid v3.3.0 — API & Protocol Contract
 
 > **Single Source of Truth**: Mọi struct/interface/model và tên event across Go (`engine/`), TypeScript (`ui/`), Swift (`ProxyCoreKit`), và Kotlin (`proxycore-debug`) **BẮT BUỘC** khớp 100% tài liệu này.
 
@@ -10,7 +10,7 @@
 * **mDNS / Bonjour Service:**
   * Service Type: `_proxycore._tcp`
   * Domain: `local.`
-  * TXT Records: `version=<EngineVersion>` (hiện là `3.2.1`, lấy từ `hub.EngineVersion`), `ws_port=8081`, `proxy_port=8888`, `os=darwin|windows`
+  * TXT Records: `version=<EngineVersion>` (hiện là `3.3.0`, lấy từ `hub.EngineVersion`), `ws_port=8081`, `proxy_port=8888`, `os=darwin|windows`
 * **QR Pairing URI:** `ws://<LAN_IP>:8081/ws/sdk-ingest?pk=<pairing key>`. QR này vừa ghép cặp vừa là đường dự phòng khi mạng chặn mDNS. SDK lưu `pk`, bỏ nó khỏi URL và **không bao giờ gửi `pk` qua mạng** (xem §3.0).
 
 ---

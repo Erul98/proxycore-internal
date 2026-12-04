@@ -1,4 +1,4 @@
-# ProxyCore Hybrid v3.2.1 — Quickstart Guide
+# ProxyCore Hybrid v3.3.0 — Quickstart Guide
 
 Công cụ debug HTTP/HTTPS nội bộ cho **iOS, Android, macOS & Windows 11**.  
 Mobile SDK chặn request trực tiếp trong app (`#if DEBUG` / `debugImplementation`) nên **không cần cài Root CA, không bị chặn bởi SSL Pinning**, đồng thời giữ sẵn **MITM Proxy (`:8888`)** làm fallback cho WebView / Browser.
@@ -10,14 +10,14 @@ Mobile SDK chặn request trực tiếp trong app (`#if DEBUG` / `debugImplement
 | :--- | :--- | :--- |
 | **Desktop Hub (UI + REST + WS)** | `0.0.0.0:8081` | Web UI, `/ws/ui`, `/ws/sdk-ingest` |
 | **MITM Fallback Proxy** | `0.0.0.0:8888` | Tự sinh Root CA tại `~/.proxycore/ca.crt` |
-| **mDNS Discovery** | `_proxycore._tcp` (`local.`) | TXT: `version=3.2.1`, `ws_port=8081`, `proxy_port=8888` |
+| **mDNS Discovery** | `_proxycore._tcp` (`local.`) | TXT: `version=3.3.0`, `ws_port=8081`, `proxy_port=8888` |
 | **QR Fallback URI** | `ws://<LAN_IP>:8081/ws/sdk-ingest` | Dùng khi Wi-Fi chặn multicast UDP `:5353` |
 
 ---
 
 ## 2. Tích hợp cho Mobile Dev
 
-### iOS (`ProxyCoreKit` — v3.2.1, iOS 15+, Swift 6)
+### iOS (`ProxyCoreKit` — v3.3.0, iOS 15+, Swift 6)
 
 #### Cách 1: CocoaPods (Khuyên dùng)
 SDK **không** dựa vào `#if DEBUG`: nó trơ hoàn toàn cho tới khi app gọi `ProxyCore.start(...)`. Vì vậy:
@@ -31,7 +31,7 @@ end
 ```
 
 #### Cách 2: Swift Package Manager (Binary XCFramework hoặc local package)
-- Binary XCFramework repo: `https://github.com/Erul98/ProxyCoreKit.git` (tag `3.2.1`)
+- Binary XCFramework repo: `https://github.com/Erul98/ProxyCoreKit.git` (tag `3.3.0`)
 
 > Repo `Erul98/ProxyCoreKit` được cập nhật thủ công từ `ProxyCoreKit.xcframework.zip` trong GitHub Release; CI của repo này không tự đẩy Pod/SPM.
 - Hoặc local package: `mobile-sdk/ios/ProxyCoreKit`
@@ -63,7 +63,7 @@ if Bundle.main.object(forInfoDictionaryKey: "ENABLE_NETWORK_LOGGER") as? String 
 
 ---
 
-### Android (`proxycore-android` — v3.2.1, Gradle Multi-Module, minSdk 24)
+### Android (`proxycore-android` — v3.3.0, Gradle Multi-Module, minSdk 24)
 
 #### Cách 1: Gradle multi-module nội bộ, Maven Local (`publishToMavenLocal`) hoặc GitHub Packages
 GitHub Packages bắt buộc xác thực, kể cả khi chỉ đọc. Thêm repository vào `settings.gradle.kts` (token cần quyền `read:packages`):
@@ -86,8 +86,8 @@ dependencyResolutionManagement {
 ```kotlin
 // Nếu dùng từ Maven Local / GitHub Packages (io.github.erul98):
 dependencies {
-    debugImplementation("io.github.erul98:proxycore-debug:3.2.1")
-    releaseImplementation("io.github.erul98:proxycore-no-op:3.2.1")
+    debugImplementation("io.github.erul98:proxycore-debug:3.3.0")
+    releaseImplementation("io.github.erul98:proxycore-no-op:3.3.0")
 }
 
 // Hoặc tham chiếu trực tiếp module trong repo:
