@@ -1,7 +1,27 @@
 # ProxyCore Hybrid v3.3.0 — Quickstart Guide
 
 Công cụ debug HTTP/HTTPS nội bộ cho **iOS, Android, macOS & Windows 11**.  
-Mobile SDK chặn request trực tiếp trong app (`#if DEBUG` / `debugImplementation`) nên **không cần cài Root CA, không bị chặn bởi SSL Pinning**, đồng thời giữ sẵn **MITM Proxy (`:8888`)** làm fallback cho WebView / Browser.
+Mobile SDK chặn request trực tiếp trong app (iOS: bật lúc chạy bằng `ProxyCore.start(...)`; Android: `debugImplementation`) nên **không cần cài Root CA, không bị chặn bởi SSL Pinning**, đồng thời giữ sẵn **MITM Proxy (`:8888`)** làm fallback cho WebView / Browser.
+
+
+### Ảnh minh hoạ
+
+**Desktop Hub**: danh sách traffic theo thiết bị và domain, chi tiết request/response dạng JSON, các nút Copy cURL, Copy Jira Log và Mock This.
+
+![Desktop Hub: danh sách traffic và chi tiết một request POST](docs/images/desktop-traffic.png)
+
+**SDK Inspector trên iOS**: mở bằng thao tác lắc máy (Simulator: `⌃⌘Z`) hoặc gọi trong code. Inspector xem traffic ngay trên máy, không cần Desktop Hub.
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/ios-inspector.png" width="300" alt="ProxyCore Inspector: danh sách request đã bắt"></td>
+    <td align="center"><img src="docs/images/ios-flow-detail.png" width="300" alt="ProxyCore Inspector: header và body của một request"></td>
+  </tr>
+  <tr>
+    <td align="center">Danh sách request, lọc theo lỗi, mock, method</td>
+    <td align="center">Chi tiết request: header, body, Copy cURL, gửi sang Desktop</td>
+  </tr>
+</table>
 
 ---
 
@@ -11,7 +31,7 @@ Mobile SDK chặn request trực tiếp trong app (`#if DEBUG` / `debugImplement
 | **Desktop Hub (UI + REST + WS)** | `0.0.0.0:8081` | Web UI, `/ws/ui`, `/ws/sdk-ingest` |
 | **MITM Fallback Proxy** | `0.0.0.0:8888` | Tự sinh Root CA tại `~/.proxycore/ca.crt` |
 | **mDNS Discovery** | `_proxycore._tcp` (`local.`) | TXT: `version=3.3.0`, `ws_port=8081`, `proxy_port=8888` |
-| **QR Fallback URI** | `ws://<LAN_IP>:8081/ws/sdk-ingest` | Dùng khi Wi-Fi chặn multicast UDP `:5353` |
+| **QR Fallback URI** | `ws://<LAN_IP>:8081/ws/sdk-ingest?pk=<pairing_key>` | Dùng khi Wi-Fi chặn multicast UDP `:5353`; `pk` là khóa ghép cặp, SDK lưu lại và không gửi đi |
 
 ---
 
