@@ -90,4 +90,44 @@ describe("formatJiraBugReport", () => {
     expect(md).toContain("| **Device** | MITM |");
     expect(md).toContain("_(empty)_");
   });
+
+  it("redacts secrets in the cURL block by default and keeps them when asked", () => {
+    const flow: TrafficFlow = {
+      id: "flow-auth",
+      source: "android-sdk",
+      device: null,
+      timestamp: 1733123456789,
+      method: "GET",
+      url: "https://api-staging.company.com/v1/me",
+      host: "api-staging.company.com",
+      path: "/v1/me",
+      status: 401,
+      durationMs: 20,
+      request: {
+        headers: {
+          Authorization: "Bearer eyJ.secret.sig",
+          Cookie: "sid=abc",
+          "X-Access-Token": "tok-123",
+          Accept: "application/json",
+        },
+        body: "",
+        contentType: "",
+        sizeBytes: 0,
+      },
+      response: { headers: {}, body: "", contentType: "", sizeBytes: 0 },
+      isMocked: false,
+      mockRuleId: null,
+    };
+
+    const redacted = formatJiraBugReport(flow);
+    expect(redacted).toContain("-H 'Authorization: Bearer <redacted>'");
+    expect(redacted).toContain("-H 'Cookie: <redacted>'");
+    expect(redacted).toContain("-H 'X-Access-Token: <redacted>'");
+    expect(redacted).toContain("-H 'Accept: application/json'");
+    expect(redacted).not.toContain("eyJ.secret.sig");
+
+    const raw = formatJiraBugReport(flow, { includeSecrets: true });
+    expect(raw).toContain("-H 'Authorization: Bearer eyJ.secret.sig'");
+    expect(raw).toContain("-H 'Cookie: sid=abc'");
+  });
 });

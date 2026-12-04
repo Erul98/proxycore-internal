@@ -105,7 +105,7 @@ export function useKeyboardShortcuts(searchInputRef: RefObject<HTMLInputElement 
         const flow = state.flows.find((f) => f.id === state.selectedFlowId);
         if (flow) {
           void navigator.clipboard.writeText(formatJiraBugReport(flow));
-          state.showToast("Copied Jira Bug Report Markdown");
+          state.showToast("Copied Jira Bug Report Markdown (secrets redacted)");
         }
       }
     };

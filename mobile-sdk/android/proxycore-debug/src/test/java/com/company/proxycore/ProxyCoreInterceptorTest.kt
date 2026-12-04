@@ -1,5 +1,8 @@
 package com.company.proxycore
 
+import okhttp3.Cookie
+import okhttp3.CookieJar
+import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -170,6 +173,59 @@ class ProxyCoreInterceptorTest {
         // BodySanitizer binary omission
         val binary = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47)
         assertEquals("[binary payload omitted: 4 bytes]", BodySanitizer.sanitize(binary, "image/png"))
+    }
+
+    @Test
+    fun networkInterceptorCapturesWireHeadersAddedAfterAppInterceptor() {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .addHeader("Set-Cookie", "sid=abc; Path=/; Expires=Wed, 04 Dec 2026 10:00:00 GMT; HttpOnly")
+                .addHeader("Set-Cookie", "theme=dark; Max-Age=3600")
+                .setBody("{}")
+        )
+
+        val cookieJar = object : CookieJar {
+            override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) = Unit
+            override fun loadForRequest(url: HttpUrl): List<Cookie> =
+                listOf(Cookie.Builder().domain(url.host).name("session").value("s-123").build())
+        }
+        // Registered after ProxyCore, like many apps do: invisible to the application interceptor alone.
+        val authInterceptor = Interceptor { chain ->
+            chain.proceed(chain.request().newBuilder().header("Authorization", "Bearer late-token").build())
+        }
+
+        val client = OkHttpClient.Builder()
+            .cookieJar(cookieJar)
+            .addInterceptor(ProxyCore.interceptor())
+            .addInterceptor(authInterceptor)
+            .addNetworkInterceptor(ProxyCore.networkInterceptor())
+            .build()
+
+        client.newCall(Request.Builder().url(server.url("/v1/me")).build()).execute().use { it.body?.string() }
+
+        val flow = ProxyCore.getCapturedFlows().single()
+        assertEquals("Bearer late-token", flow.request.headers["Authorization"])
+        assertEquals("session=s-123", flow.request.headers["Cookie"])
+        assertEquals(
+            "sid=abc; Path=/; Expires=Wed, 04 Dec 2026 10:00:00 GMT; HttpOnly\ntheme=dark; Max-Age=3600",
+            flow.response.headers.entries.first { it.key.equals("Set-Cookie", ignoreCase = true) }.value
+        )
+    }
+
+    @Test
+    fun withoutNetworkInterceptorLateHeadersAreMissing() {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("{}"))
+        val client = OkHttpClient.Builder()
+            .addInterceptor(ProxyCore.interceptor())
+            .addInterceptor { chain ->
+                chain.proceed(chain.request().newBuilder().header("Authorization", "Bearer late").build())
+            }
+            .build()
+
+        client.newCall(Request.Builder().url(server.url("/v1/me")).build()).execute().use { it.body?.string() }
+
+        assertNull(ProxyCore.getCapturedFlows().single().request.headers["Authorization"])
     }
 
     private fun flowsCount(flows: List<TrafficFlow>): Int = flows.size

@@ -23,6 +23,9 @@ object ProxyCore {
     fun interceptor(): Interceptor = ProxyCoreInterceptor()
 
     @JvmStatic
+    fun networkInterceptor(): Interceptor = ProxyCoreNetworkInterceptor()
+
+    @JvmStatic
     fun connectManually(wsUrl: String) {
         // No-op in release builds.
     }

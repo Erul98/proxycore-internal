@@ -24,7 +24,7 @@
 
 ## 5. Resizable Split Inspector (`SplitInspector.tsx` & `JsonTreeViewer.tsx`)
 - Resizes horizontally (width) or vertically (height) matching the active `layoutMode`.
-- **Actions**: `Copy cURL` (`⌘⇧C` / `Ctrl+Shift+C`), `Copy Jira Log`, `Mock This` (creates/opens Map Local rule), and `Split ON / OFF` toggle (stacked Request + Response `JsonTreeViewer`s vs tabbed `Request Body` / `Response Body` / `Headers`).
+- **Actions**: `Copy cURL` (`⌘⇧C` / `Ctrl+Shift+C`), `Copy Jira Log` (secrets redacted unless the adjacent "Secrets in Jira" toggle is on, see `02-api-contract.md` §Sensitive headers), `Mock This` (creates/opens Map Local rule), and `Split ON / OFF` toggle (stacked Request + Response `JsonTreeViewer`s vs tabbed `Request Body` / `Response Body` / `Headers`).
 - **JSON Tree Viewer**: Inline `Search JSON...` with `<mark>` highlighting on keys/values, `Expand All` / `Collapse All`, syntax highlighting, and Copy JSON.
 
 ## 6. Modals

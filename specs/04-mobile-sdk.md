@@ -22,8 +22,9 @@ Both mobile SDKs operate **without Root CA installation or Wi-Fi proxy configura
 ## 2. Android SDK — Multi-Module Gradle (`mobile-sdk/android/`)
 - **Modules**: `proxycore-debug` (`debugImplementation`) and `proxycore-no-op` (`releaseImplementation`, 0 KB overhead empty stub).
 - **Components (`proxycore-debug`)**:
-  - `ProxyCore`: Public entrypoint (`init`, `interceptor()`, `connectManually`, `shutdown`, `getCapturedFlows`, `clearCapturedFlows`, `sendFlowToDesktop`, `connectionStatus()`).
-  - `ProxyCoreInterceptor`: OkHttp `Interceptor` evaluating `MapLocalRule`s in RAM before `chain.proceed`, and calling `response.peekBody(1024 * 1024)` so downstream consumers never see a consumed stream. Emits `source: "android-sdk"` and nested `request`/`response`.
+  - `ProxyCore`: Public entrypoint (`init`, `interceptor()`, `networkInterceptor()`, `connectManually`, `shutdown`, `getCapturedFlows`, `clearCapturedFlows`, `sendFlowToDesktop`, `connectionStatus()`).
+  - `ProxyCoreInterceptor`: OkHttp `Interceptor` evaluating `MapLocalRule`s in RAM before `chain.proceed`, and calling `response.peekBody(1024 * 1024)` so downstream consumers never see a consumed stream. Emits `source: "android-sdk"` and nested `request`/`response`. As an application interceptor it cannot see `Cookie` (added by OkHttp's `BridgeInterceptor`) or headers from interceptors registered after it.
+  - `ProxyCoreNetworkInterceptor` (optional, `addNetworkInterceptor`): records request headers as sent on the wire into a per-call `Request` tag; `ProxyCoreInterceptor` uses them for the flow. Records nothing on its own; no-op module ships a pass-through.
   - `DesktopDiscovery`: Android `NsdManager` discovering `_proxycore._tcp.` and reading `ws_port` TXT attribute (`8081`).
   - `WebSocketClient`: OkHttp `WebSocket` with exponential backoff (`1s`..`30s`). Dials only with a stored pairing key (`ProxyCore.connectManually` stores `pk` from the QR URL in SharedPreferences; `ProxyCore.unpair()` clears it) and runs the handshake in specs/02 §3.0 first. Header/body redaction is not implemented on Android yet. Then sends `DEVICE_HELLO`, `FLOW_CAPTURED`, `HANDOFF_FOCUS`, `HEARTBEAT`; receives `SYNC_RULES` and `ACK`.
   - `ui/FloatingBubble`: Edge-snapping draggable overlay bubble that dims to 50% alpha after 3s idle and opens Quick Inspector with **Send to Desktop** (`HANDOFF_FOCUS`).

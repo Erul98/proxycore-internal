@@ -1,10 +1,16 @@
 import type { TrafficFlow } from "../types/contract";
+import { isSensitiveHeader, redactHeaderValue } from "./sensitiveHeaders";
+
+export interface CurlOptions {
+  /** Replace sensitive header values with "<redacted>" (for reports that get shared). */
+  redactSecrets?: boolean;
+}
 
 function shellEscape(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
-export function generateCurlCommand(flow: TrafficFlow): string {
+export function generateCurlCommand(flow: TrafficFlow, options: CurlOptions = {}): string {
   const parts: string[] = [`curl -X ${flow.method}`];
   parts.push(shellEscape(flow.url));
 
@@ -12,7 +18,8 @@ export function generateCurlCommand(flow: TrafficFlow): string {
   const entries = Object.entries(flow.request?.headers ?? {});
   for (const [k, v] of entries) {
     if (skipHeaders.has(k.toLowerCase())) continue;
-    parts.push(`-H ${shellEscape(`${k}: ${v}`)}`);
+    const value = options.redactSecrets && isSensitiveHeader(k) ? redactHeaderValue(v) : v;
+    parts.push(`-H ${shellEscape(`${k}: ${value}`)}`);
   }
 
   if (flow.request?.body && flow.request.body.length > 0) {

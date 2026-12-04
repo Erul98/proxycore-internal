@@ -14,6 +14,11 @@ import java.nio.charset.StandardCharsets
 /**
  * OkHttp Interceptor that evaluates Map Local rules in RAM before proceeding
  * and captures responses safely using response.peekBody(1024 * 1024) without consuming the stream.
+ *
+ * As an application interceptor it only sees headers added *before* it: `Cookie` (added later by
+ * OkHttp's BridgeInterceptor from the CookieJar) and headers from interceptors registered after it
+ * (e.g. an auth interceptor) are missing. Pair it with [ProxyCoreNetworkInterceptor] to capture the
+ * request headers exactly as sent on the wire.
  */
 class ProxyCoreInterceptor : Interceptor {
 
@@ -23,12 +28,15 @@ class ProxyCoreInterceptor : Interceptor {
 
     @Throws(IOException::class)
     override fun intercept(chain: Interceptor.Chain): Response {
-        val request = chain.request()
+        val wireCapture = WireHeaderCapture()
+        val request = chain.request().newBuilder()
+            .tag(WireHeaderCapture::class.java, wireCapture)
+            .build()
         val startedAt = System.currentTimeMillis()
         val url = request.url.toString()
         val method = request.method
 
-        val reqHeaders = flattenHeaders(request.headers)
+        val reqHeaders = HeaderFlattener.flatten(request.headers)
         val reqContentType = request.body?.contentType()?.toString()
             ?: headerIgnoreCase(reqHeaders, "Content-Type")
         val (reqBody, reqSize) = readRequestBody(request, reqContentType)
@@ -99,7 +107,7 @@ class ProxyCoreInterceptor : Interceptor {
                     path = buildPathWithQuery(request),
                     status = 0,
                     durationMs = durationMs,
-                    request = requestPayload,
+                    request = wireCapture.requestHeaders?.let { requestPayload.copy(headers = it) } ?: requestPayload,
                     response = FlowPayload(
                         headers = emptyMap(),
                         body = errMsg,
@@ -118,9 +126,12 @@ class ProxyCoreInterceptor : Interceptor {
             response.peekBody(MAX_BODY_BYTES).bytes()
         }.getOrDefault(ByteArray(0))
 
-        val resHeaders = flattenHeaders(response.headers)
+        val resHeaders = HeaderFlattener.flatten(response.headers)
         val durationMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
         val resContentType = response.header("Content-Type") ?: ""
+        val liveRequestPayload = wireCapture.requestHeaders
+            ?.let { requestPayload.copy(headers = it) }
+            ?: requestPayload
 
         ProxyCore.recordFlow(
             TrafficFlow(
@@ -133,7 +144,7 @@ class ProxyCoreInterceptor : Interceptor {
                 path = buildPathWithQuery(request),
                 status = response.code,
                 durationMs = durationMs,
-                request = requestPayload,
+                request = liveRequestPayload,
                 response = FlowPayload(
                     headers = resHeaders,
                     body = BodySanitizer.sanitize(peekedBytes, resContentType),
@@ -173,16 +184,6 @@ class ProxyCoreInterceptor : Interceptor {
         return if (query.isNullOrEmpty()) path else "$path?$query"
     }
 
-    private fun flattenHeaders(headers: Headers): Map<String, String> {
-        val map = LinkedHashMap<String, String>(headers.size)
-        for (i in 0 until headers.size) {
-            val name = headers.name(i)
-            val value = headers.value(i)
-            map[name] = if (map.containsKey(name)) "${map[name]}, $value" else value
-        }
-        return map
-    }
-
     private fun headerIgnoreCase(headers: Map<String, String>, key: String): String {
         for ((k, v) in headers) {
             if (k.equals(key, ignoreCase = true)) return v
@@ -200,5 +201,58 @@ class ProxyCoreInterceptor : Interceptor {
         } catch (_: Exception) {
             "" to 0
         }
+    }
+}
+
+/**
+ * Network interceptor that records the request headers as they go on the wire (after OkHttp adds
+ * `Cookie`, and after every application interceptor such as auth), so QC/dev see real tokens.
+ *
+ * Use together with [ProxyCoreInterceptor]:
+ * ```
+ * OkHttpClient.Builder()
+ *     .addInterceptor(ProxyCore.interceptor())
+ *     .addNetworkInterceptor(ProxyCore.networkInterceptor())
+ * ```
+ * On its own it records nothing; the application interceptor owns the flow (Map Local, body capture).
+ */
+class ProxyCoreNetworkInterceptor : Interceptor {
+    @Throws(IOException::class)
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        // Redirects/retries run this again: the last (final) hop wins.
+        request.tag(WireHeaderCapture::class.java)?.requestHeaders = HeaderFlattener.flatten(request.headers)
+        return chain.proceed(request)
+    }
+}
+
+/** Per-call slot carried as a Request tag from the application to the network interceptor. */
+internal class WireHeaderCapture {
+    @Volatile
+    var requestHeaders: Map<String, String>? = null
+}
+
+internal object HeaderFlattener {
+    /**
+     * Joins repeated headers case-insensitively. `Set-Cookie` values contain commas (`Expires=Wed, 04 Dec…`),
+     * so they are joined with `\n` per specs/02-api-contract.md; `Cookie` with `; `; others with `, `.
+     */
+    fun flatten(headers: Headers): Map<String, String> {
+        val map = LinkedHashMap<String, String>(headers.size)
+        val canonicalName = HashMap<String, String>(headers.size)
+        for (i in 0 until headers.size) {
+            val lower = headers.name(i).lowercase()
+            val name = canonicalName.getOrPut(lower) { headers.name(i) }
+            val value = headers.value(i)
+            val existing = map[name]
+            map[name] = if (existing == null) value else existing + separatorFor(lower) + value
+        }
+        return map
+    }
+
+    private fun separatorFor(lowerName: String): String = when (lowerName) {
+        "set-cookie" -> "\n"
+        "cookie" -> "; "
+        else -> ", "
     }
 }
