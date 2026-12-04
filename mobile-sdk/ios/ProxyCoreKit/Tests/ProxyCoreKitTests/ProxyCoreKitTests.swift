@@ -137,7 +137,6 @@ struct ProxyCoreKitTests {
         #expect(BodySanitizer.sanitize(data: invalidUTF8, contentType: "text/plain") == "[binary payload omitted: 4 bytes]")
     }
 
-    #if DEBUG
     @Test("ProxyCore local ring buffer caps at 200 flows FIFO and formats Jira Markdown")
     func localRingBufferCap200AndJiraExport() {
         ProxyCore.shared.clearLocalFlows()
@@ -184,6 +183,8 @@ struct ProxyCoreKitTests {
             responseBody: #"{"user":"neon","role":"engineer"}"#
         )
 
+        ProxyCore.shared.setInterceptionActive(true, redaction: .default)
+        defer { ProxyCore.shared.setInterceptionActive(false) }
         ProxyCore.shared.clearLocalFlows()
         ProxyCore.shared.replaceRules([rule])
 
@@ -212,6 +213,8 @@ struct ProxyCoreKitTests {
 
     @Test("ProxyCoreURLProtocol forwards POST httpBody without timeout and captures request body")
     func urlProtocolForwardsPostBodyWithoutTimeout() async throws {
+        ProxyCore.shared.setInterceptionActive(true, redaction: .default)
+        defer { ProxyCore.shared.setInterceptionActive(false) }
         ProxyCore.shared.replaceRules([])
         ProxyCore.shared.clearLocalFlows()
 
@@ -359,6 +362,8 @@ struct ProxyCoreKitTests {
 
     @Test("ProxyCore persists manual hub URL and resets cleanly to auto discovery")
     func manualHubPersistenceAndReset() {
+        ProxyCore.unpair()
+        defer { ProxyCore.unpair() }
         ProxyCore.shared.resetToAutoDiscovery()
         #expect(ProxyCore.shared.savedManualURLString == nil)
         #expect(ProxyCore.shared.isUsingManualHub == false)
@@ -379,6 +384,8 @@ struct ProxyCoreKitTests {
 
     @Test("ProxyCoreURLProtocol ignores WebSocket Upgrade requests")
     func urlProtocolIgnoresWebSocketUpgrade() throws {
+        ProxyCore.shared.setInterceptionActive(true)
+        defer { ProxyCore.shared.setInterceptionActive(false) }
         let url = try #require(URL(string: "https://example.com/ws/sdk-ingest"))
         var wsRequest = URLRequest(url: url)
         wsRequest.setValue("websocket", forHTTPHeaderField: "Upgrade")
@@ -387,10 +394,8 @@ struct ProxyCoreKitTests {
         let normalRequest = URLRequest(url: url)
         #expect(ProxyCoreURLProtocol.canInit(with: normalRequest) == true)
     }
-    #endif
 }
 
-#if DEBUG
 private final class LoopbackHTTPEchoServer: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.proxycore.test.echo-server")
     private let listener: NWListener
@@ -511,4 +516,3 @@ private final class LockedFlag: @unchecked Sendable {
         }
     }
 }
-#endif

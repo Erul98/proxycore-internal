@@ -69,7 +69,7 @@ export const DomainSidebar: React.FC = () => {
   if (!sidebarOpen) return null;
 
   const techLabel = (platform: string) => {
-    if (platform === "ios") return "URLProtocol • #if DEBUG";
+    if (platform === "ios") return "URLProtocol • runtime opt-in";
     if (platform === "android") return "OkHttp • debugImpl";
     return platform.toUpperCase();
   };

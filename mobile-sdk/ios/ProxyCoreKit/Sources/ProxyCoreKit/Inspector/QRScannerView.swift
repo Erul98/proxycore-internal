@@ -1,4 +1,4 @@
-#if DEBUG && canImport(UIKit) && canImport(AVFoundation)
+#if canImport(UIKit) && canImport(AVFoundation)
 import AVFoundation
 import SwiftUI
 import UIKit
@@ -179,7 +179,7 @@ public struct QRScannerSheetView: View {
 
                     Spacer()
 
-                    Text("Scan ProxyCore Hub QR code\n(ws://<IP>:8081/ws/sdk-ingest)")
+                    Text("Scan the QR code in ProxyCore Desktop\n(Connect & Certs) to pair this device")
                         .font(.footnote.weight(.medium))
                         .foregroundColor(.white)
                         .multilineTextAlignment(.center)

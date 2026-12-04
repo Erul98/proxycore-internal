@@ -30,12 +30,14 @@ func main() {
 	defaultMaxFlows := envInt("PROXYCORE_MAX_FLOWS", store.DefaultMaxFlows)
 	defaultNoBrowser := os.Getenv("PROXYCORE_NO_BROWSER") == "true"
 	defaultDataDir := os.Getenv("PROXYCORE_DATA_DIR")
+	defaultAllowUnpaired := os.Getenv("PROXYCORE_ALLOW_UNPAIRED") == "true"
 
 	hubPort := flag.Int("port", defaultHubPort, "HTTP/WS/UI Hub listen port (0.0.0.0:8081)")
 	proxyPort := flag.Int("proxy-port", defaultProxyPort, "Fallback MITM HTTP/HTTPS proxy port (0.0.0.0:8888)")
 	maxFlows := flag.Int("max-flows", defaultMaxFlows, "Maximum flows retained in RingBuffer")
 	noBrowser := flag.Bool("no-browser", defaultNoBrowser, "Disable opening Desktop UI in browser on startup")
 	dataDir := flag.String("data-dir", defaultDataDir, "Directory for ca.crt, ca.key, and rules.json (default ~/.proxycore)")
+	allowUnpaired := flag.Bool("allow-unpaired", defaultAllowUnpaired, "Also accept SDKs without pairing support that skip the handshake (sends their traffic unauthenticated)")
 	flag.Parse()
 
 	adapter := osadapter.New()
@@ -61,6 +63,11 @@ func main() {
 
 	// 3. Initialize Dual WebSocket Hub + REST API + Embedded WebUI.
 	wsHub := hub.NewWSHub(ring, ruleEngine)
+	pairingKey, err := hub.LoadOrCreatePairingKey(resolvedDataDir)
+	if err != nil {
+		log.Fatalf("[Boot] Failed to initialize pairing key: %v", err)
+	}
+	wsHub.ConfigurePairing(pairingKey, *allowUnpaired)
 	restServer := hub.NewRESTServer(wsHub, ring, ruleEngine, adapter, *hubPort, *proxyPort, certPath)
 
 	mux := http.NewServeMux()
@@ -68,7 +75,7 @@ func main() {
 
 	httpServer := &http.Server{
 		Addr:    fmt.Sprintf("0.0.0.0:%d", *hubPort),
-		Handler: hub.WithCORS(mux),
+		Handler: hub.WithCORS(hub.LocalOnly(mux)),
 	}
 
 	// 4. Start Fallback MITM Proxy (0.0.0.0:8888).
@@ -78,7 +85,7 @@ func main() {
 	}
 
 	// 5. Advertise _proxycore._tcp over LAN mDNS.
-	mdnsAdv, err := discovery.StartMDNS(*hubPort, *proxyPort, adapter.OSName())
+	mdnsAdv, err := discovery.StartMDNS(hub.EngineVersion, *hubPort, *proxyPort, adapter.OSName())
 	if err != nil {
 		log.Printf("[mDNS] Warning: %v (continuing without mDNS)", err)
 	}
@@ -96,6 +103,7 @@ func main() {
 	log.Printf(" ProxyCore Hybrid v%s (%s/%s)", hub.EngineVersion, adapter.OSName(), osadapter.Arch())
 	log.Printf(" Desktop UI  : %s", localUIURL)
 	log.Printf(" SDK WS URL  : ws://%s:%d/ws/sdk-ingest", lanIP, *hubPort)
+	log.Printf(" SDK Pairing : scan the QR code in Connect & Certs (unpaired SDKs allowed: %v)", *allowUnpaired)
 	log.Printf(" MITM Proxy  : %s:%d", lanIP, *proxyPort)
 	log.Printf(" Data Dir    : %s", resolvedDataDir)
 	log.Printf(" Sandboxed   : %v", adapter.IsSandboxed())

@@ -15,7 +15,7 @@ import (
 	"github.com/company/proxycore-internal/engine/internal/store"
 )
 
-const EngineVersion = "3.2.1"
+const EngineVersion = "3.3.0"
 
 // RESTServer exposes the /api/* endpoints for the Desktop UI and automation.
 type RESTServer struct {
@@ -85,10 +85,14 @@ func (s *RESTServer) RegisterRoutes(mux *http.ServeMux, uiHandler http.Handler) 
 	}
 }
 
-// WithCORS adds permissive CORS headers for local Vite development.
+// WithCORS adds CORS headers for local origins only (Vite dev server on localhost).
 func WithCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
+		// Only pages served from this machine (Vite dev server, embedded UI) may read API responses.
+		if origin := r.Header.Get("Origin"); origin != "" && isLocalOrigin(origin) {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Add("Vary", "Origin")
+		}
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 		if r.Method == http.MethodOptions {
@@ -111,6 +115,12 @@ func (s *RESTServer) handleSystemInfo(w http.ResponseWriter, _ *http.Request) {
 		CertInstalled:      s.adapter.IsRootCAInstalled(s.caCertPath),
 		Sandboxed:          s.adapter.IsSandboxed(),
 		CertPath:           s.caCertPath,
+	}
+	if key := s.hub.PairingKey(); key != "" {
+		info.PairingURL = PairingURL(info.WSURL, key)
+		info.PairingRequired = true
+	} else {
+		info.PairingURL = info.WSURL
 	}
 	writeJSON(w, http.StatusOK, info)
 }

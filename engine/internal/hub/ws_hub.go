@@ -15,16 +15,18 @@ import (
 )
 
 const (
-	writeWait  = 10 * time.Second
-	pongWait   = 60 * time.Second
-	pingPeriod = 25 * time.Second
+	writeWait   = 10 * time.Second
+	pongWait    = 60 * time.Second
+	pingPeriod  = 25 * time.Second
+	authTimeout = 10 * time.Second
 )
 
 var wsUpgrader = websocket.Upgrader{
 	ReadBufferSize:  16 * 1024,
 	WriteBufferSize: 16 * 1024,
+	// Mobile SDKs send no Origin; browsers may only connect from pages served by this machine.
 	CheckOrigin: func(r *http.Request) bool {
-		return true
+		return isLocalOrigin(r.Header.Get("Origin"))
 	},
 }
 
@@ -33,6 +35,9 @@ type wsClient struct {
 	send     chan []byte
 	deviceID string
 	isSDK    bool
+	// authed is false until an SDK proves the pairing key; only AUTH_RESPONSE is read before that.
+	authed        bool
+	expectedProof string
 }
 
 // WSHub coordinates dual WebSocket channels (/ws/sdk-ingest & /ws/ui),
@@ -45,6 +50,9 @@ type WSHub struct {
 	uiClients  map[*wsClient]struct{}
 	sdkClients map[*wsClient]struct{}
 	devices    map[string]model.DeviceInfo
+
+	pairingKey    string
+	allowUnpaired bool
 }
 
 // NewWSHub creates a Dual WebSocket Hub backed by the given RingBuffer and RuleEngine.
@@ -58,8 +66,26 @@ func NewWSHub(ring *store.RingBuffer, ruleEngine *rules.Engine) *WSHub {
 	}
 }
 
-// HandleSDKIngest upgrades mobile SDK connections at /ws/sdk-ingest.
+// ConfigurePairing sets the pairing key SDKs must prove. An empty key disables pairing (tests, legacy).
+// allowUnpaired additionally admits SDKs without pairing support that do not send a client nonce.
+func (h *WSHub) ConfigurePairing(key string, allowUnpaired bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.pairingKey = key
+	h.allowUnpaired = allowUnpaired
+}
+
+// PairingKey returns the configured pairing key ("" when pairing is disabled).
+func (h *WSHub) PairingKey() string {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return h.pairingKey
+}
+
+// HandleSDKIngest upgrades mobile SDK connections at /ws/sdk-ingest and runs the pairing handshake.
 func (h *WSHub) HandleSDKIngest(w http.ResponseWriter, r *http.Request) {
+	clientNonce := r.URL.Query().Get(clientNonceQueryName)
+
 	conn, err := wsUpgrader.Upgrade(w, r, nil)
 	if err != nil {
 		log.Printf("[Hub] SDK upgrade error: %v", err)
@@ -72,12 +98,46 @@ func (h *WSHub) HandleSDKIngest(w http.ResponseWriter, r *http.Request) {
 		isSDK: true,
 	}
 
-	h.mu.Lock()
-	h.sdkClients[client] = struct{}{}
-	h.mu.Unlock()
+	h.mu.RLock()
+	key, allowUnpaired := h.pairingKey, h.allowUnpaired
+	h.mu.RUnlock()
+
+	switch {
+	case key == "" || (clientNonce == "" && allowUnpaired):
+		client.authed = true
+		h.registerSDKClient(client)
+	case clientNonce == "":
+		log.Printf("[Hub] Refused SDK %s: no pairing handshake (SDK without pairing support?)", r.RemoteAddr)
+		closeWithReason(conn, pairingRequiredReason)
+		return
+	default:
+		hubNonce, err := randomHex(16)
+		if err != nil {
+			closeWithReason(conn, "internal error")
+			return
+		}
+		client.expectedProof = sdkProof(key, clientNonce, hubNonce)
+		h.sendToClient(client, model.EventAuthChallenge, model.AuthChallengePayload{
+			HubNonce: hubNonce,
+			HubProof: hubProof(key, clientNonce, hubNonce),
+		})
+	}
 
 	go h.writePump(client)
 	h.readSDKPump(client)
+}
+
+func (h *WSHub) registerSDKClient(client *wsClient) {
+	h.mu.Lock()
+	h.sdkClients[client] = struct{}{}
+	h.mu.Unlock()
+}
+
+// closeWithReason sends a pairing close frame (code 4401) and closes the connection.
+func closeWithReason(conn *websocket.Conn, reason string) {
+	msg := websocket.FormatCloseMessage(pairingCloseCode, reason)
+	_ = conn.WriteControl(websocket.CloseMessage, msg, time.Now().Add(writeWait))
+	_ = conn.Close()
 }
 
 // HandleUI upgrades Desktop UI connections at /ws/ui and immediately sends initial state.
@@ -176,9 +236,15 @@ func (h *WSHub) readSDKPump(client *wsClient) {
 	}()
 
 	client.conn.SetReadLimit(8 * 1024 * 1024)
-	_ = client.conn.SetReadDeadline(time.Now().Add(pongWait))
-	client.conn.SetPongHandler(func(string) error {
+	if client.authed {
 		_ = client.conn.SetReadDeadline(time.Now().Add(pongWait))
+	} else {
+		_ = client.conn.SetReadDeadline(time.Now().Add(authTimeout))
+	}
+	client.conn.SetPongHandler(func(string) error {
+		if client.authed {
+			_ = client.conn.SetReadDeadline(time.Now().Add(pongWait))
+		}
 		return nil
 	})
 
@@ -187,12 +253,28 @@ func (h *WSHub) readSDKPump(client *wsClient) {
 		if err != nil {
 			return
 		}
-		_ = client.conn.SetReadDeadline(time.Now().Add(pongWait))
 
 		var msg model.WSMessage
 		if err := json.Unmarshal(raw, &msg); err != nil {
 			continue
 		}
+
+		if !client.authed {
+			// Nothing but the SDK's proof is accepted before pairing completes.
+			var resp model.AuthResponsePayload
+			if msg.Type != model.EventAuthResponse ||
+				json.Unmarshal(msg.Payload, &resp) != nil ||
+				!proofsMatch(resp.SDKProof, client.expectedProof) {
+				log.Printf("[Hub] Refused SDK %s: pairing proof missing or wrong", client.conn.RemoteAddr())
+				closeWithReason(client.conn, pairingRejectedReason)
+				return
+			}
+			client.authed = true
+			h.registerSDKClient(client)
+			_ = client.conn.SetReadDeadline(time.Now().Add(pongWait))
+			continue
+		}
+		_ = client.conn.SetReadDeadline(time.Now().Add(pongWait))
 
 		switch msg.Type {
 		case model.EventDeviceHello, model.AliasDeviceHello:

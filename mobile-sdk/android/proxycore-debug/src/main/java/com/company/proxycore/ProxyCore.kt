@@ -14,6 +14,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 object ProxyCore {
     private const val MAX_LOCAL_FLOWS = 200
+    private const val PREFS_NAME = "proxycore_sdk"
+    private const val PAIRING_KEY_PREF = "pairing_key"
 
     private val lock = Any()
     private val localFlows = ArrayList<TrafficFlow>()
@@ -30,6 +32,7 @@ object ProxyCore {
     private var wsClient: WebSocketClient? = null
     private var bubbleController: FloatingBubble? = null
     private var currentActivityRef: WeakReference<Activity>? = null
+    private var appContext: Context? = null
 
     @JvmStatic
     @JvmOverloads
@@ -45,9 +48,11 @@ object ProxyCore {
 
             val info = buildDeviceInfo(context, appName, appVersion)
             deviceInfo = info
+            appContext = context.applicationContext
 
             val client = WebSocketClient(
                 deviceProvider = { deviceInfo ?: info },
+                pairingKeyProvider = { storedPairingKey() },
                 onRulesReceived = { newRules -> replaceRules(newRules) }
             )
             wsClient = client
@@ -78,13 +83,35 @@ object ProxyCore {
     @JvmStatic
     fun networkInterceptor(): Interceptor = ProxyCoreNetworkInterceptor()
 
+    /**
+     * Connects to a Hub URL. A `pk` query item (the pairing key in the Desktop QR code) is stored and
+     * stripped: it is never sent to the Hub.
+     */
     @JvmStatic
     fun connectManually(wsUrl: String) {
         val trimmed = wsUrl.trim()
-        if (trimmed.isNotEmpty()) {
-            discovery?.connectManually(trimmed) ?: wsClient?.connect(trimmed)
+        if (trimmed.isEmpty()) return
+        val (url, key) = HubPairing.extractKey(trimmed)
+        if (key != null) {
+            prefs()?.edit()?.putString(PAIRING_KEY_PREF, key)?.apply()
         }
+        discovery?.connectManually(url) ?: wsClient?.connect(url)
     }
+
+    /** Forgets the stored pairing key; the SDK stops streaming until a Hub QR code is scanned again. */
+    @JvmStatic
+    fun unpair() {
+        prefs()?.edit()?.remove(PAIRING_KEY_PREF)?.apply()
+        wsClient?.disconnect()
+    }
+
+    @JvmStatic
+    fun isPaired(): Boolean = storedPairingKey() != null
+
+    private fun prefs() = appContext?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    private fun storedPairingKey(): String? =
+        prefs()?.getString(PAIRING_KEY_PREF, null)?.takeIf { it.isNotEmpty() }
 
     @JvmStatic
     fun shutdown() {

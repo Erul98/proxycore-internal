@@ -4,7 +4,10 @@ import UIKit
 #endif
 
 /// Public entrypoint for ProxyCore iOS zero-cert debugging SDK.
-/// In non-DEBUG builds all methods compile to zero-cost no-ops.
+///
+/// The SDK is inert until `start(...)` is called: no `URLProtocol` interception, no swizzling,
+/// no discovery and no sockets. It does not look at `DEBUG`; the host app decides at run time
+/// (e.g. from an Info.plist flag) whether to call `start`, and which targets link the SDK at all.
 public final class ProxyCore: @unchecked Sendable {
     public static let shared = ProxyCore()
 
@@ -14,7 +17,6 @@ public final class ProxyCore: @unchecked Sendable {
     private var rules: [MapLocalRule] = []
     private var currentDevice: DeviceInfo
 
-    #if DEBUG
     private static let manualHubDefaultsKey = "com.proxycore.manualHubURL"
     private var isStarted = false
     private var usingManualHub = false
@@ -22,65 +24,75 @@ public final class ProxyCore: @unchecked Sendable {
     private var wsClient: WebSocketClient?
     private var flowObservers: [UUID: @Sendable ([TrafficFlow]) -> Void] = [:]
     private var statusObservers: [UUID: @Sendable (String) -> Void] = [:]
-    #endif
+    private var interceptionActive = false
+    private var policy: RedactionPolicy = .default
 
     private init() {
         self.currentDevice = ProxyCore.buildDefaultDeviceInfo(appName: nil, appVersion: nil)
     }
 
-    // MARK: - Static Convenience Entrypoints (No-Op in Release)
+    // MARK: - Static Convenience Entrypoints
 
+    /// Starts capturing. Call it only in builds where network debugging is allowed.
+    /// - Parameters:
+    ///   - interceptAllSessions: also capture sessions created with their own `URLSessionConfiguration`
+    ///     (Alamofire, third-party SDKs) by injecting into `URLSessionConfiguration.default` / `.ephemeral`.
+    ///     Only sessions created after this call are affected, so call `start` early in launch.
+    ///   - redaction: header names and body/query keys masked before a flow is stored or streamed.
     public static func start(
         appName: String,
         appVersion: String? = nil,
-        enableShakeInspector: Bool = true
+        enableShakeInspector: Bool = true,
+        interceptAllSessions: Bool = true,
+        redaction: RedactionPolicy = .default
     ) {
-        #if DEBUG
-        shared.start(appName: appName, appVersion: appVersion, enableShakeInspector: enableShakeInspector)
-        #endif
+        shared.start(
+            appName: appName,
+            appVersion: appVersion,
+            enableShakeInspector: enableShakeInspector,
+            interceptAllSessions: interceptAllSessions,
+            redaction: redaction
+        )
     }
 
     public static func configure(sessionConfiguration: URLSessionConfiguration) {
-        #if DEBUG
         shared.configure(sessionConfiguration: sessionConfiguration)
-        #endif
     }
 
     public static func connectManually(wsURL: URL) {
-        #if DEBUG
         shared.connectManually(wsURL: wsURL)
-        #endif
     }
 
     public static func connectManually(urlString: String) {
-        #if DEBUG
         shared.connectManually(urlString: urlString)
-        #endif
     }
 
     @discardableResult
     public static func connectToHub(rawInput: String) -> URL? {
-        #if DEBUG
         return shared.connectToHub(rawInput: rawInput)
-        #else
-        return nil
-        #endif
     }
 
     public static func resetToAutoDiscovery() {
-        #if DEBUG
         shared.resetToAutoDiscovery()
-        #endif
     }
 
     public static func stop() {
-        #if DEBUG
         shared.stop()
-        #endif
+    }
+
+    /// Forgets the stored Hub pairing key; the SDK stops streaming until a Hub QR code is scanned again.
+    public static func unpair() {
+        shared.unpair()
     }
 
     public static func normalizeWebSocketURL(_ raw: String) -> URL? {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        var trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Keep a `?query` (e.g. the pairing key) aside while the bare `host[:port][/path]` form is parsed.
+        var querySuffix = ""
+        if !trimmed.contains("://"), let queryStart = trimmed.firstIndex(of: "?") {
+            querySuffix = String(trimmed[queryStart...])
+            trimmed = String(trimmed[..<queryStart])
+        }
         guard !trimmed.isEmpty,
               trimmed.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else {
             return nil
@@ -141,7 +153,7 @@ public final class ProxyCore: @unchecked Sendable {
             port = 8081
         }
 
-        let normalized = "ws://\(host):\(port)\(pathPart)"
+        let normalized = "ws://\(host):\(port)\(pathPart)\(querySuffix)"
         guard let url = URL(string: normalized),
               let parsedHost = url.host,
               !parsedHost.isEmpty else {
@@ -169,41 +181,57 @@ public final class ProxyCore: @unchecked Sendable {
     }
 
     public var savedManualURLString: String? {
-        #if DEBUG
         return UserDefaults.standard.string(forKey: Self.manualHubDefaultsKey)
-        #else
-        return nil
-        #endif
     }
 
     public var isUsingManualHub: Bool {
-        #if DEBUG
         return lock.withLock { usingManualHub }
-        #else
-        return false
-        #endif
     }
 
     public var connectionStatus: String {
-        #if DEBUG
         let client = lock.withLock { wsClient }
         return client?.statusDescription ?? "Disconnected"
-        #else
-        return "Disabled (Release)"
-        #endif
+    }
+
+    /// Whether a Hub pairing key is stored (from a scanned QR code or pasted pairing URL).
+    public var isPaired: Bool {
+        HubPairing.storedKey != nil
+    }
+
+    /// Whether `ProxyCoreURLProtocol` currently captures requests (between `start` and `stop`).
+    public var isInterceptionActive: Bool {
+        lock.withLock { interceptionActive }
+    }
+
+    /// The redaction policy applied to captured flows.
+    public var redactionPolicy: RedactionPolicy {
+        lock.withLock { policy }
+    }
+
+    /// Turns interception on or off without discovery or sockets. Used by unit tests.
+    func setInterceptionActive(_ active: Bool, redaction: RedactionPolicy? = nil) {
+        lock.withLock {
+            interceptionActive = active
+            if let redaction {
+                policy = redaction
+            }
+        }
     }
 
     /// Starts mDNS discovery (or reconnects saved manual hub), registers ProxyCoreURLProtocol, and optionally enables Shake Inspector.
     public func start(
         appName: String? = nil,
         appVersion: String? = nil,
-        enableShakeInspector: Bool = true
+        enableShakeInspector: Bool = true,
+        interceptAllSessions: Bool = true,
+        redaction: RedactionPolicy = .default
     ) {
-        #if DEBUG
         let device = ProxyCore.buildDefaultDeviceInfo(appName: appName, appVersion: appVersion)
         var shouldBoot = false
         lock.withLock {
             self.currentDevice = device
+            self.policy = redaction
+            self.interceptionActive = true
             if !self.isStarted {
                 self.isStarted = true
                 shouldBoot = true
@@ -212,6 +240,9 @@ public final class ProxyCore: @unchecked Sendable {
         guard shouldBoot else { return }
 
         URLProtocol.registerClass(ProxyCoreURLProtocol.self)
+        if interceptAllSessions {
+            SessionConfigurationInjector.install()
+        }
 
         let client = WebSocketClient(
             deviceProvider: { [weak self] in
@@ -247,15 +278,14 @@ public final class ProxyCore: @unchecked Sendable {
             }
         }
         #endif
-        #endif
     }
 
     /// Stops discovery, WebSocket streaming, and unregisters ProxyCoreURLProtocol.
     public func stop() {
-        #if DEBUG
         URLProtocol.unregisterClass(ProxyCoreURLProtocol.self)
         let (mdns, client) = lock.withLock { () -> (DesktopDiscovery?, WebSocketClient?) in
             self.isStarted = false
+            self.interceptionActive = false
             self.usingManualHub = false
             let d = self.discovery
             let c = self.wsClient
@@ -266,37 +296,27 @@ public final class ProxyCore: @unchecked Sendable {
         mdns?.stop()
         client?.disconnect()
         notifyStatusObservers(connectionStatus)
-        #endif
     }
 
     /// Injects ProxyCoreURLProtocol into a custom URLSessionConfiguration (e.g. Alamofire / custom sessions).
+    /// Safe to call unconditionally: requests pass straight through while ProxyCore is stopped.
     public func configure(sessionConfiguration: URLSessionConfiguration) {
-        #if DEBUG
-        var classes = sessionConfiguration.protocolClasses ?? []
-        if !classes.contains(where: { $0 == ProxyCoreURLProtocol.self }) {
-            classes.insert(ProxyCoreURLProtocol.self, at: 0)
-            sessionConfiguration.protocolClasses = classes
-        }
-        #endif
+        SessionConfigurationInjector.inject(into: sessionConfiguration)
     }
 
-    /// Normalizes raw input (bare IP[:port], or ws:// / wss:// URL), persists it, and connects.
+    /// Normalizes raw input (bare IP[:port], or ws:// / wss:// URL, optionally with `?pk=<key>`),
+    /// persists it, and connects. Returns the Hub URL without the pairing key.
     @discardableResult
     public func connectToHub(rawInput: String) -> URL? {
-        #if DEBUG
         guard let url = Self.normalizeWebSocketURL(rawInput) else {
             return nil
         }
         connectManually(wsURL: url)
-        return url
-        #else
-        return nil
-        #endif
+        return HubPairing.extractKey(from: url).url
     }
 
     /// Clears persisted manual hub URL and resumes LAN mDNS auto-discovery.
     public func resetToAutoDiscovery() {
-        #if DEBUG
         UserDefaults.standard.removeObject(forKey: Self.manualHubDefaultsKey)
         let (oldDiscovery, client, started) = lock.withLock { () -> (DesktopDiscovery?, WebSocketClient?, Bool) in
             self.usingManualHub = false
@@ -317,12 +337,16 @@ public final class ProxyCore: @unchecked Sendable {
             mdns.start()
         }
         notifyStatusObservers(connectionStatus)
-        #endif
     }
 
     /// Manual/QR fallback connection using a parsed WebSocket URL.
-    public func connectManually(wsURL: URL) {
-        #if DEBUG
+    /// A `pk` query item (the Hub's pairing key, present in the Hub QR code) is stored and stripped:
+    /// it is never sent to the Hub nor kept in the saved URL.
+    public func connectManually(wsURL rawURL: URL) {
+        let (wsURL, key) = HubPairing.extractKey(from: rawURL)
+        if let key {
+            HubPairing.store(key: key)
+        }
         UserDefaults.standard.set(wsURL.absoluteString, forKey: Self.manualHubDefaultsKey)
         let (mdns, client) = lock.withLock { () -> (DesktopDiscovery?, WebSocketClient?) in
             self.usingManualHub = true
@@ -333,22 +357,26 @@ public final class ProxyCore: @unchecked Sendable {
         } else {
             client?.connect(to: wsURL)
         }
-        #endif
     }
 
     /// Manual/QR fallback connection from raw string (`ws://<LAN_IP>:8081/ws/sdk-ingest` or `<LAN_IP>[:port]`).
     public func connectManually(urlString: String) {
-        #if DEBUG
         guard let url = Self.normalizeWebSocketURL(urlString) else {
             return
         }
         connectManually(wsURL: url)
-        #endif
+    }
+
+    /// Forgets the stored pairing key and drops the current Hub connection.
+    public func unpair() {
+        HubPairing.clearStoredKey()
+        let client = lock.withLock { wsClient }
+        client?.disconnect()
+        notifyStatusObservers(connectionStatus)
     }
 
     /// Records a captured flow locally (200-item FIFO ring buffer) and streams it to the Desktop Hub.
     public func recordFlow(_ flow: TrafficFlow) {
-        #if DEBUG
         let (snapshot, observers, client) = lock.withLock {
             localFlows.append(flow)
             if localFlows.count > maxLocalFlows {
@@ -360,19 +388,15 @@ public final class ProxyCore: @unchecked Sendable {
         for obs in observers {
             obs(snapshot)
         }
-        #endif
     }
 
     /// Sends a flow handoff (`HANDOFF_FOCUS`) to highlight and inspect on Desktop Hub.
     public func sendFlowToDesktop(_ flow: TrafficFlow) {
-        #if DEBUG
         let client = lock.withLock { wsClient }
         client?.sendHandoff(flow)
-        #endif
     }
 
     public func clearLocalFlows() {
-        #if DEBUG
         let observers = lock.withLock { () -> [@Sendable ([TrafficFlow]) -> Void] in
             localFlows.removeAll()
             return Array(flowObservers.values)
@@ -380,29 +404,21 @@ public final class ProxyCore: @unchecked Sendable {
         for obs in observers {
             obs([])
         }
-        #endif
     }
 
     public func replaceRules(_ newRules: [MapLocalRule]) {
-        #if DEBUG
         lock.withLock {
             self.rules = newRules
         }
-        #endif
     }
 
     public func matchRule(method: String, url: String) -> MapLocalRule? {
-        #if DEBUG
         let current = lock.withLock { rules }
         return current.first { $0.matches(method: method, url: url) }
-        #else
-        return nil
-        #endif
     }
 
     @discardableResult
     public func addFlowObserver(_ observer: @escaping @Sendable ([TrafficFlow]) -> Void) -> UUID {
-        #if DEBUG
         let token = UUID()
         let snapshot = lock.withLock { () -> [TrafficFlow] in
             flowObservers[token] = observer
@@ -410,22 +426,16 @@ public final class ProxyCore: @unchecked Sendable {
         }
         observer(snapshot)
         return token
-        #else
-        return UUID()
-        #endif
     }
 
     public func removeFlowObserver(_ token: UUID) {
-        #if DEBUG
         lock.withLock {
             _ = flowObservers.removeValue(forKey: token)
         }
-        #endif
     }
 
     @discardableResult
     public func addStatusObserver(_ observer: @escaping @Sendable (String) -> Void) -> UUID {
-        #if DEBUG
         let token = UUID()
         let client = lock.withLock { () -> WebSocketClient? in
             statusObservers[token] = observer
@@ -433,27 +443,20 @@ public final class ProxyCore: @unchecked Sendable {
         }
         observer(client?.statusDescription ?? "Disconnected")
         return token
-        #else
-        return UUID()
-        #endif
     }
 
     public func removeStatusObserver(_ token: UUID) {
-        #if DEBUG
         lock.withLock {
             _ = statusObservers.removeValue(forKey: token)
         }
-        #endif
     }
 
-    #if DEBUG
     private func notifyStatusObservers(_ status: String) {
         let observers = lock.withLock { Array(statusObservers.values) }
         for observer in observers {
             observer(status)
         }
     }
-    #endif
 
     private static func buildDefaultDeviceInfo(appName: String?, appVersion: String?) -> DeviceInfo {
         let bundle = Bundle.main

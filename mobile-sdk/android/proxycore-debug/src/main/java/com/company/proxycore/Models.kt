@@ -14,6 +14,8 @@ object ProxyCoreEventType {
     const val SYNC_RULES = "SYNC_RULES"
     const val HEARTBEAT = "HEARTBEAT"
     const val ACK = "ACK"
+    const val AUTH_CHALLENGE = "AUTH_CHALLENGE"
+    const val AUTH_RESPONSE = "AUTH_RESPONSE"
     const val ALIAS_RULES_SYNC = "rules.sync"
 }
 

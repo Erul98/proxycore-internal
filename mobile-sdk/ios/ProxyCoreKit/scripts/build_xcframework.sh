@@ -23,8 +23,7 @@ xcodebuild archive \
   -derivedDataPath "$BUILD_ROOT/derived" \
   SKIP_INSTALL=NO \
   BUILD_LIBRARY_FOR_DISTRIBUTION=YES \
-  CODE_SIGNING_ALLOWED=NO \
-  SWIFT_ACTIVE_COMPILATION_CONDITIONS="DEBUG"
+  CODE_SIGNING_ALLOWED=NO
 
 echo "==> Archiving iOS Simulator slice (arm64 + x86_64)..."
 xcodebuild archive \
@@ -37,8 +36,7 @@ xcodebuild archive \
   SKIP_INSTALL=NO \
   BUILD_LIBRARY_FOR_DISTRIBUTION=YES \
   CODE_SIGNING_ALLOWED=NO \
-  ONLY_ACTIVE_ARCH=NO \
-  SWIFT_ACTIVE_COMPILATION_CONDITIONS="DEBUG"
+  ONLY_ACTIVE_ARCH=NO
 
 echo "==> Creating XCFramework..."
 xcodebuild -create-xcframework \

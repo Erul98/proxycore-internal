@@ -1,12 +1,17 @@
 import Foundation
 
-#if DEBUG
 /// WebSocket client for `/ws/sdk-ingest` with Exponential Backoff (1s -> 10s) and offline queue.
+///
+/// Nothing but the pairing handshake goes over the socket until the Hub has proven it holds the
+/// pairing key (`HubPairing`): no `DEVICE_HELLO`, no flows, no heartbeats.
 public final class WebSocketClient: @unchecked Sendable {
     private enum ConnectionState: Equatable, Sendable {
         case searching
         case connecting(URL)
+        case authenticating(URL)
         case connected(URL)
+        case unpaired
+        case pairingRejected(String)
         case reconnecting(URL, String?)
         case disconnected(String?)
 
@@ -16,6 +21,12 @@ public final class WebSocketClient: @unchecked Sendable {
                 return "Searching LAN (_proxycore._tcp)..."
             case .connecting(let url):
                 return "Connecting (\(url.host ?? "hub"))..."
+            case .authenticating(let url):
+                return "Verifying Hub (\(url.host ?? "hub"))..."
+            case .unpaired:
+                return "Not paired: scan the Hub QR code"
+            case .pairingRejected(let reason):
+                return "Pairing failed (\(reason)): scan the Hub QR code again"
             case .connected(let url):
                 return "Connected (\(url.host ?? "hub"))"
             case .reconnecting(let url, _):
@@ -33,6 +44,8 @@ public final class WebSocketClient: @unchecked Sendable {
     private let delegateProxy: WebSocketDelegateProxy
     private let session: URLSession
     private var task: URLSessionWebSocketTask?
+    private var clientNonce: String?
+    private var pairingKey: String?
     private var targetURL: URL?
     private var state: ConnectionState = .searching
     private var isConnected = false
@@ -43,6 +56,8 @@ public final class WebSocketClient: @unchecked Sendable {
     private var heartbeatTimer: DispatchSourceTimer?
 
     private let deviceProvider: @Sendable () -> DeviceInfo
+    private let pairingKeyProvider: @Sendable () -> String?
+    private let handshakeTimeout: TimeInterval
     private let onRulesReceived: @Sendable ([MapLocalRule]) -> Void
     private let onStatusChanged: (@Sendable (String) -> Void)?
     private let encoder = JSONEncoder()
@@ -54,15 +69,18 @@ public final class WebSocketClient: @unchecked Sendable {
 
     public init(
         deviceProvider: @escaping @Sendable () -> DeviceInfo,
+        pairingKeyProvider: (@Sendable () -> String?)? = nil,
+        handshakeTimeout: TimeInterval = 10,
         onRulesReceived: @escaping @Sendable ([MapLocalRule]) -> Void,
         onStatusChanged: (@Sendable (String) -> Void)? = nil
     ) {
-        let config = URLSessionConfiguration.default
-        config.protocolClasses = (config.protocolClasses ?? []).filter { $0 != ProxyCoreURLProtocol.self }
+        let config = SessionConfigurationInjector.makeInternalConfiguration()
         let proxy = WebSocketDelegateProxy()
         self.delegateProxy = proxy
         self.session = URLSession(configuration: config, delegate: proxy, delegateQueue: nil)
         self.deviceProvider = deviceProvider
+        self.pairingKeyProvider = pairingKeyProvider ?? { HubPairing.storedKey }
+        self.handshakeTimeout = handshakeTimeout
         self.onRulesReceived = onRulesReceived
         self.onStatusChanged = onStatusChanged
         proxy.client = self
@@ -150,13 +168,17 @@ public final class WebSocketClient: @unchecked Sendable {
     }
 
     private func openSocket(url: URL) {
+        let key = pairingKeyProvider()
+        let nonce = HubPairing.makeNonce()
         let (existingTask, existingTimer, statusToEmit) = lock.withLock { () -> (URLSessionWebSocketTask?, DispatchSourceTimer?, String?) in
             let oldTask = self.task
             let oldTimer = self.heartbeatTimer
             self.task = nil
             self.heartbeatTimer = nil
             self.isConnected = false
-            let changed = self.setStateLocked(.connecting(url))
+            self.clientNonce = nil
+            self.pairingKey = nil
+            let changed = self.setStateLocked(key == nil ? .unpaired : .connecting(url))
             return (oldTask, oldTimer, changed)
         }
         existingTimer?.cancel()
@@ -164,13 +186,17 @@ public final class WebSocketClient: @unchecked Sendable {
         if let statusToEmit {
             onStatusChanged?(statusToEmit)
         }
+        // Without a pairing key there is no Hub we may talk to; wait for a QR scan.
+        guard let key else { return }
 
-        let wsTask = session.webSocketTask(with: url)
+        let wsTask = session.webSocketTask(with: HubPairing.handshakeURL(for: url, clientNonce: nonce))
         let shouldResume = lock.withLock { () -> Bool in
             guard !self.isManuallyDisconnected, self.targetURL == url else {
                 return false
             }
             self.task = wsTask
+            self.clientNonce = nonce
+            self.pairingKey = key
             return true
         }
         guard shouldResume else {
@@ -182,6 +208,52 @@ public final class WebSocketClient: @unchecked Sendable {
     }
 
     fileprivate func handleDidOpen(for webSocketTask: URLSessionWebSocketTask) {
+        let (isValid, statusToEmit) = lock.withLock { () -> (Bool, String?) in
+            guard self.task === webSocketTask, !self.isManuallyDisconnected, let url = self.targetURL else {
+                return (false, nil)
+            }
+            let changed = self.setStateLocked(.authenticating(url))
+            return (true, changed)
+        }
+        guard isValid else { return }
+        if let statusToEmit {
+            onStatusChanged?(statusToEmit)
+        }
+
+        // The Hub must send AUTH_CHALLENGE promptly; otherwise drop the socket and retry with backoff.
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + handshakeTimeout) { [weak self] in
+            guard let self else { return }
+            let timedOut = self.lock.withLock { self.task === webSocketTask && !self.isConnected }
+            if timedOut {
+                webSocketTask.cancel(with: .policyViolation, reason: Data("handshake timeout".utf8))
+                self.handleDisconnect(for: webSocketTask, reason: "Hub did not complete pairing handshake")
+            }
+        }
+    }
+
+    private func handleAuthChallenge(_ challenge: AuthChallengePayload, on webSocketTask: URLSessionWebSocketTask) {
+        let context = lock.withLock { () -> (key: String, nonce: String)? in
+            guard self.task === webSocketTask, !self.isConnected,
+                  let key = self.pairingKey, let nonce = self.clientNonce else {
+                return nil
+            }
+            return (key, nonce)
+        }
+        guard let context else { return }
+
+        let expected = HubPairing.hubProof(key: context.key, clientNonce: context.nonce, hubNonce: challenge.hubNonce)
+        guard !challenge.hubNonce.isEmpty, HubPairing.proofsMatch(expected, challenge.hubProof) else {
+            rejectPairing(on: webSocketTask, reason: "Hub key mismatch")
+            return
+        }
+
+        let sdkProof = HubPairing.sdkProof(key: context.key, clientNonce: context.nonce, hubNonce: challenge.hubNonce)
+        sendEnvelope(
+            type: ProxyCoreEventType.authResponse.rawValue,
+            payload: AuthResponsePayload(sdkProof: sdkProof),
+            via: webSocketTask
+        )
+
         let (isValid, queued, statusToEmit) = lock.withLock { () -> (Bool, [TrafficFlow], String?) in
             guard self.task === webSocketTask, !self.isManuallyDisconnected, let url = self.targetURL else {
                 return (false, [], nil)
@@ -198,7 +270,7 @@ public final class WebSocketClient: @unchecked Sendable {
             onStatusChanged?(statusToEmit)
         }
 
-        // Send DEVICE_HELLO handshake after WebSocket upgrade completes.
+        // Send DEVICE_HELLO only to a Hub that proved it holds the pairing key.
         let hello = deviceProvider()
         sendEnvelope(type: ProxyCoreEventType.deviceHello.rawValue, payload: hello, via: webSocketTask)
 
@@ -210,6 +282,26 @@ public final class WebSocketClient: @unchecked Sendable {
         startHeartbeat(for: webSocketTask)
     }
 
+    /// Stops talking to this Hub without reconnecting: it does not hold our pairing key.
+    private func rejectPairing(on webSocketTask: URLSessionWebSocketTask, reason: String) {
+        let (timer, statusToEmit) = lock.withLock { () -> (DispatchSourceTimer?, String?) in
+            guard self.task === webSocketTask else { return (nil, nil) }
+            self.isManuallyDisconnected = true
+            self.isConnected = false
+            self.task = nil
+            self.clientNonce = nil
+            self.pairingKey = nil
+            let hb = self.heartbeatTimer
+            self.heartbeatTimer = nil
+            return (hb, self.setStateLocked(.pairingRejected(reason)))
+        }
+        timer?.cancel()
+        webSocketTask.cancel(with: .policyViolation, reason: Data("pairing rejected".utf8))
+        if let statusToEmit {
+            onStatusChanged?(statusToEmit)
+        }
+    }
+
     private func receiveLoop(for wsTask: URLSessionWebSocketTask) {
         wsTask.receive { [weak self] result in
             guard let self else { return }
@@ -218,10 +310,10 @@ public final class WebSocketClient: @unchecked Sendable {
                 switch message {
                 case .string(let text):
                     if let data = text.data(using: .utf8) {
-                        self.handleInboundData(data)
+                        self.handleInboundData(data, from: wsTask)
                     }
                 case .data(let data):
-                    self.handleInboundData(data)
+                    self.handleInboundData(data, from: wsTask)
                 @unknown default:
                     break
                 }
@@ -233,10 +325,19 @@ public final class WebSocketClient: @unchecked Sendable {
         }
     }
 
-    private func handleInboundData(_ data: Data) {
+    private func handleInboundData(_ data: Data, from wsTask: URLSessionWebSocketTask) {
         guard let probe = try? decoder.decode(WSHeaderProbe.self, from: data) else {
             return
         }
+        if probe.type == ProxyCoreEventType.authChallenge.rawValue {
+            if let envelope = try? decoder.decode(WSEnvelope<AuthChallengePayload>.self, from: data) {
+                handleAuthChallenge(envelope.payload, on: wsTask)
+            }
+            return
+        }
+        // Ignore everything else until the Hub has been verified.
+        let verified = lock.withLock { self.task === wsTask && self.isConnected }
+        guard verified else { return }
         if probe.type == ProxyCoreEventType.syncRules.rawValue ||
            probe.type == ProxyCoreEventType.aliasRulesSync.rawValue {
             if let envelope = try? decoder.decode(WSEnvelope<RulesSyncPayload>.self, from: data) {
@@ -278,6 +379,12 @@ public final class WebSocketClient: @unchecked Sendable {
 
             if self.isManuallyDisconnected {
                 let changed = self.state == .searching ? nil : self.setStateLocked(.disconnected(nil))
+                return (false, nil, 0, t, changed)
+            }
+            if let reason, reason.localizedCaseInsensitiveContains("pairing") {
+                // The Hub refused our proof: retrying with the same key cannot succeed.
+                self.isManuallyDisconnected = true
+                let changed = self.setStateLocked(.pairingRejected("Hub refused this device"))
                 return (false, nil, 0, t, changed)
             }
             guard let url = self.targetURL else {
@@ -363,4 +470,3 @@ private final class WebSocketDelegateProxy: NSObject, URLSessionWebSocketDelegat
         client?.handleDisconnect(for: wsTask, reason: error?.localizedDescription)
     }
 }
-#endif
