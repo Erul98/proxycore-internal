@@ -14,9 +14,13 @@ import kotlin.math.pow
 
 /**
  * OkHttp WebSocket client for `/ws/sdk-ingest` with Exponential Backoff (1s -> 10s) and offline queue.
+ *
+ * Nothing but the pairing handshake ([HubPairing]) goes over the socket until the Hub has proven it
+ * holds the pairing key: no DEVICE_HELLO, no flows, no heartbeats.
  */
 internal class WebSocketClient(
     private val deviceProvider: () -> DeviceInfo,
+    private val pairingKeyProvider: () -> String?,
     private val onRulesReceived: (List<MapLocalRule>) -> Unit
 ) {
     companion object {
@@ -37,9 +41,15 @@ internal class WebSocketClient(
     private var manuallyClosed = false
     private var reconnectAttempt = 0
     private var heartbeatFuture: ScheduledFuture<*>? = null
+    private var clientNonce: String? = null
+    private var pairingKey: String? = null
+    private var unpaired = false
+    private var pairingFailure: String? = null
 
     fun statusDescription(): String = synchronized(lock) {
         when {
+            pairingFailure != null -> "Pairing failed ($pairingFailure): scan the Hub QR code again"
+            unpaired -> "Not paired: scan the Hub QR code"
             connected && targetUrl != null -> "Connected ($targetUrl)"
             targetUrl != null -> "Reconnecting..."
             else -> "Searching LAN (_proxycore._tcp)..."
@@ -53,6 +63,7 @@ internal class WebSocketClient(
             } else {
                 targetUrl = wsUrl
                 manuallyClosed = false
+                pairingFailure = null
                 true
             }
         }
@@ -99,38 +110,34 @@ internal class WebSocketClient(
     }
 
     private fun openSocket(wsUrl: String) {
+        val key = pairingKeyProvider()
+        val nonce = HubPairing.makeNonce()
         val oldWs = synchronized(lock) {
             val prev = webSocket
             webSocket = null
+            connected = false
+            unpaired = key == null
+            clientNonce = nonce
+            pairingKey = key
             prev
         }
         oldWs?.cancel()
+        // Without a pairing key there is no Hub we may talk to; wait for a QR scan.
+        if (key == null) return
 
-        val request = Request.Builder().url(wsUrl).build()
+        val request = Request.Builder().url(HubPairing.handshakeUrl(wsUrl, nonce)).build()
         val socket = client.newWebSocket(request, object : WebSocketListener() {
-            override fun onOpen(webSocket: WebSocket, response: Response) {
-                val queued = synchronized(lock) {
-                    this@WebSocketClient.webSocket = webSocket
-                    connected = true
-                    reconnectAttempt = 0
-                    val copy = offlineQueue.toList()
-                    offlineQueue.clear()
-                    copy
-                }
-
-                sendEnvelope(webSocket, ProxyCoreEventType.DEVICE_HELLO, deviceProvider().toJson())
-                for (flow in queued) {
-                    sendEnvelope(webSocket, ProxyCoreEventType.FLOW_CAPTURED, flow.toJson())
-                }
-                startHeartbeat(webSocket)
-            }
-
             override fun onMessage(webSocket: WebSocket, text: String) {
-                handleInbound(text)
+                handleInbound(webSocket, text)
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
                 webSocket.close(1000, null)
+                if (reason.contains("pairing", ignoreCase = true)) {
+                    // The Hub refused our proof: retrying with the same key cannot succeed.
+                    rejectPairing(webSocket, "Hub refused this device")
+                    return
+                }
                 scheduleReconnect(webSocket)
             }
 
@@ -144,16 +151,73 @@ internal class WebSocketClient(
         }
     }
 
-    private fun handleInbound(text: String) {
+    private fun handleInbound(socket: WebSocket, text: String) {
         runCatching {
             val envelope = JSONObject(text)
             val msgType = envelope.optString("type")
+            if (msgType == ProxyCoreEventType.AUTH_CHALLENGE) {
+                handleAuthChallenge(socket, envelope.optJSONObject("payload"))
+                return
+            }
+            // Ignore everything else until the Hub has been verified.
+            val verified = synchronized(lock) { webSocket === socket && connected }
+            if (!verified) return
             if (msgType == ProxyCoreEventType.SYNC_RULES || msgType == ProxyCoreEventType.ALIAS_RULES_SYNC) {
                 val payload = envelope.optJSONObject("payload")
                 val rulesArray = payload?.optJSONArray("rules")
                 onRulesReceived(MapLocalRule.fromJsonArray(rulesArray))
             }
         }
+    }
+
+    private fun handleAuthChallenge(socket: WebSocket, payload: JSONObject?) {
+        val (key, nonce) = synchronized(lock) {
+            if (webSocket !== socket || connected) return
+            val k = pairingKey ?: return
+            val n = clientNonce ?: return
+            k to n
+        }
+        val hubNonce = payload?.optString("hubNonce").orEmpty()
+        val hubProof = payload?.optString("hubProof").orEmpty()
+        val expected = HubPairing.hubProof(key, nonce, hubNonce)
+        if (hubNonce.isEmpty() || !HubPairing.proofsMatch(expected, hubProof)) {
+            rejectPairing(socket, "Hub key mismatch")
+            return
+        }
+
+        val response = JSONObject().put("sdkProof", HubPairing.sdkProof(key, nonce, hubNonce))
+        sendEnvelope(socket, ProxyCoreEventType.AUTH_RESPONSE, response)
+
+        val queued = synchronized(lock) {
+            if (webSocket !== socket || manuallyClosed) return
+            connected = true
+            reconnectAttempt = 0
+            val copy = offlineQueue.toList()
+            offlineQueue.clear()
+            copy
+        }
+        // DEVICE_HELLO only goes to a Hub that proved it holds the pairing key.
+        sendEnvelope(socket, ProxyCoreEventType.DEVICE_HELLO, deviceProvider().toJson())
+        for (flow in queued) {
+            sendEnvelope(socket, ProxyCoreEventType.FLOW_CAPTURED, flow.toJson())
+        }
+        startHeartbeat(socket)
+    }
+
+    /** Stops talking to this Hub without reconnecting: it does not hold our pairing key. */
+    private fun rejectPairing(socket: WebSocket, reason: String) {
+        val hb = synchronized(lock) {
+            if (webSocket !== socket) return
+            manuallyClosed = true
+            connected = false
+            webSocket = null
+            pairingFailure = reason
+            val current = heartbeatFuture
+            heartbeatFuture = null
+            current
+        }
+        hb?.cancel(true)
+        socket.close(1008, "pairing rejected")
     }
 
     private fun startHeartbeat(socket: WebSocket) {

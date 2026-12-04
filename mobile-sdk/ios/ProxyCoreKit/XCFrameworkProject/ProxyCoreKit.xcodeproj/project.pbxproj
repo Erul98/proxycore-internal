@@ -16,6 +16,9 @@
 		B1000007 /* ShakeDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000017 /* ShakeDetector.swift */; };
 		B1000008 /* InspectorSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000018 /* InspectorSheetView.swift */; };
 		B1000009 /* QRScannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000019 /* QRScannerView.swift */; };
+		B10000A1 /* SessionConfigurationInjector.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000B1 /* SessionConfigurationInjector.swift */; };
+		B10000A2 /* Redaction.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000B2 /* Redaction.swift */; };
+		B10000A3 /* HubPairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000B3 /* HubPairing.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -29,6 +32,9 @@
 		B1000017 /* ShakeDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ShakeDetector.swift; path = ../Sources/ProxyCoreKit/Inspector/ShakeDetector.swift; sourceTree = "<group>"; };
 		B1000018 /* InspectorSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = InspectorSheetView.swift; path = ../Sources/ProxyCoreKit/Inspector/InspectorSheetView.swift; sourceTree = "<group>"; };
 		B1000019 /* QRScannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = QRScannerView.swift; path = ../Sources/ProxyCoreKit/Inspector/QRScannerView.swift; sourceTree = "<group>"; };
+		B10000B1 /* SessionConfigurationInjector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SessionConfigurationInjector.swift; path = ../Sources/ProxyCoreKit/SessionConfigurationInjector.swift; sourceTree = "<group>"; };
+		B10000B2 /* Redaction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Redaction.swift; path = ../Sources/ProxyCoreKit/Redaction.swift; sourceTree = "<group>"; };
+		B10000B3 /* HubPairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HubPairing.swift; path = ../Sources/ProxyCoreKit/HubPairing.swift; sourceTree = "<group>"; };
 		B1000020 /* ProxyCoreKit.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = ProxyCoreKit.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -64,6 +70,9 @@
 				B1000017 /* ShakeDetector.swift */,
 				B1000018 /* InspectorSheetView.swift */,
 				B1000019 /* QRScannerView.swift */,
+				B10000B1 /* SessionConfigurationInjector.swift */,
+				B10000B2 /* Redaction.swift */,
+				B10000B3 /* HubPairing.swift */,
 			);
 			name = ProxyCoreKit;
 			sourceTree = "<group>";
@@ -164,6 +173,9 @@
 				B1000007 /* ShakeDetector.swift in Sources */,
 				B1000008 /* InspectorSheetView.swift in Sources */,
 				B1000009 /* QRScannerView.swift in Sources */,
+				B10000A1 /* SessionConfigurationInjector.swift in Sources */,
+				B10000A2 /* Redaction.swift in Sources */,
+				B10000A3 /* HubPairing.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -185,7 +197,7 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				ONLY_ACTIVE_ARCH = NO;
 				SDKROOT = iphoneos;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited)";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 6.0;
 			};
@@ -206,7 +218,7 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				ONLY_ACTIVE_ARCH = NO;
 				SDKROOT = iphoneos;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited)";
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_VERSION = 6.0;
 				VALIDATE_PRODUCT = YES;
@@ -242,7 +254,7 @@
 				SKIP_INSTALL = NO;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited)";
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -277,7 +289,7 @@
 				SKIP_INSTALL = NO;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited)";
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};

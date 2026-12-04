@@ -1,7 +1,6 @@
 import Foundation
 import Network
 
-#if DEBUG
 /// Discovers the ProxyCore Desktop Hub over LAN via `_proxycore._tcp` Bonjour/mDNS,
 /// and supports manual QR fallback connection.
 public final class DesktopDiscovery: @unchecked Sendable {
@@ -103,4 +102,3 @@ public final class DesktopDiscovery: @unchecked Sendable {
         }
     }
 }
-#endif

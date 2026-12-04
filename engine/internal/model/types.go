@@ -14,6 +14,10 @@ const (
 	EventSyncRules = "SYNC_RULES"
 	EventAck       = "ACK"
 
+	// SDK pairing handshake on /ws/sdk-ingest (Hub -> SDK challenge, SDK -> Hub response).
+	EventAuthChallenge = "AUTH_CHALLENGE"
+	EventAuthResponse  = "AUTH_RESPONSE"
+
 	// Hub -> UI
 	EventInitState          = "INIT_STATE"
 	EventDeviceConnected    = "DEVICE_CONNECTED"
@@ -101,6 +105,21 @@ type SystemInfo struct {
 	CertInstalled      bool   `json:"certInstalled"`
 	Sandboxed          bool   `json:"sandboxed"`
 	CertPath           string `json:"certPath"`
+	// PairingURL is WSURL plus `?pk=<pairing key>`; it is what the Desktop QR code encodes.
+	// Served to this machine only (see hub.LocalOnly).
+	PairingURL      string `json:"pairingUrl"`
+	PairingRequired bool   `json:"pairingRequired"`
+}
+
+// AuthChallengePayload is the first frame the Hub sends on /ws/sdk-ingest.
+type AuthChallengePayload struct {
+	HubNonce string `json:"hubNonce"`
+	HubProof string `json:"hubProof"`
+}
+
+// AuthResponsePayload is the SDK's proof, sent only after it verified HubProof.
+type AuthResponsePayload struct {
+	SDKProof string `json:"sdkProof"`
 }
 
 // WSMessage is the canonical WebSocket envelope.

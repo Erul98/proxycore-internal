@@ -219,7 +219,7 @@ internal class FloatingBubble {
         container.addView(statusText)
 
         val urlInput = EditText(activity).apply {
-            hint = "ws://192.168.1.42:8081/ws/sdk-ingest"
+            hint = "Pairing URL from ProxyCore Desktop (ws://…?pk=…)"
             inputType = InputType.TYPE_TEXT_VARIATION_URI
             textSize = 12f
         }
