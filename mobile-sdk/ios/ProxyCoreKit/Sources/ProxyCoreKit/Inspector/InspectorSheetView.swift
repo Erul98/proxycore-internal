@@ -52,6 +52,8 @@ public struct InspectorSheetView: View {
     @State private var statusObserverToken: UUID?
     @State private var noticeTask: Task<Void, Never>?
     @FocusState private var isURLFieldFocused: Bool
+    /// Sheet-scoped so one reveal covers request + response of every flow; resets when the sheet closes.
+    @State private var revealSecrets = false
     #if canImport(UIKit) && canImport(AVFoundation)
     @State private var showQRScanner = false
     @State private var showCameraUnavailableAlert = false
@@ -246,7 +248,8 @@ public struct InspectorSheetView: View {
                 NavigationLink {
                     FlowDetailView(
                         flow: flow,
-                        isHubConnected: statusText.hasPrefix("Connected")
+                        isHubConnected: statusText.hasPrefix("Connected"),
+                        revealSecrets: $revealSecrets
                     )
                 } label: {
                     flowRow(flow)
@@ -602,6 +605,7 @@ private enum FlowDetailTab: String, CaseIterable, Identifiable {
 private struct FlowDetailView: View {
     let flow: TrafficFlow
     let isHubConnected: Bool
+    @Binding var revealSecrets: Bool
 
     @State private var selectedTab: FlowDetailTab = .overview
     @State private var sentFeedback = false
@@ -635,7 +639,8 @@ private struct FlowDetailView: View {
                             headers: flow.request.headers,
                             bodyTitle: "Request Body",
                             bodyText: flow.request.body,
-                            sizeBytes: Int(flow.request.sizeBytes)
+                            sizeBytes: Int(flow.request.sizeBytes),
+                            revealSecrets: $revealSecrets
                         )
                     case .response:
                         FlowMessageTab(
@@ -643,7 +648,8 @@ private struct FlowDetailView: View {
                             headers: flow.response.headers,
                             bodyTitle: "Response Body",
                             bodyText: flow.response.body,
-                            sizeBytes: Int(flow.response.sizeBytes)
+                            sizeBytes: Int(flow.response.sizeBytes),
+                            revealSecrets: $revealSecrets
                         )
                     }
                 }
@@ -709,6 +715,16 @@ private struct FlowDetailView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.bordered)
+            .contextMenu {
+                Button {
+                    copyToClipboard(flow.formatJiraMarkdown(includeSecrets: true))
+                    triggerLightHaptic()
+                    triggerFeedback($copiedJiraFeedback, taskStore: $jiraFeedbackTask)
+                } label: {
+                    Label("Copy Jira with secrets", systemImage: "key")
+                }
+            }
+            .accessibilityHint("Tokens and cookies are redacted. Long-press to include them.")
         }
     }
 
@@ -927,10 +943,16 @@ private struct FlowMessageTab: View {
     let bodyTitle: String
     let bodyText: String
     let sizeBytes: Int
+    @Binding var revealSecrets: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HeadersView(title: headersTitle, headers: headers, onCopy: copyToClipboard)
+            HeadersView(
+                title: headersTitle,
+                headers: headers,
+                onCopy: copyToClipboard,
+                revealSensitive: $revealSecrets
+            )
             Divider()
             BodySectionView(title: bodyTitle, bodyText: bodyText, sizeBytes: sizeBytes, onCopy: copyToClipboard)
         }
@@ -939,20 +961,12 @@ private struct FlowMessageTab: View {
 
 @MainActor
 private struct HeadersView: View {
-    private static let sensitiveHeaderNames: Set<String> = [
-        "authorization",
-        "cookie",
-        "set-cookie",
-        "x-api-key",
-        "proxy-authorization",
-    ]
-
     let title: String
     let headers: [String: String]
     let onCopy: @MainActor (String) -> Void
+    @Binding var revealSensitive: Bool
 
     @State private var isExpanded = true
-    @State private var revealSensitive = false
     @State private var copiedAll = false
     @State private var copiedKey: String?
     @State private var copyAllTask: Task<Void, Never>?
@@ -963,17 +977,17 @@ private struct HeadersView: View {
     }
 
     private var hasSensitiveHeaders: Bool {
-        headers.keys.contains { Self.sensitiveHeaderNames.contains($0.lowercased()) }
+        headers.keys.contains { SensitiveHeaders.isSensitive($0) }
     }
 
     private func isSensitive(_ key: String) -> Bool {
-        Self.sensitiveHeaderNames.contains(key.lowercased())
+        SensitiveHeaders.isSensitive(key)
     }
 
     private func displayedValue(for key: String) -> String {
         let raw = headers[key] ?? ""
         if isSensitive(key) && !revealSensitive {
-            return "••••••••"
+            return SensitiveHeaders.mask
         }
         return raw
     }
@@ -1017,8 +1031,9 @@ private struct HeadersView: View {
 
                 if !headers.isEmpty {
                     Button {
+                        // Copy always yields raw values: masking guards the screen, not the clipboard.
                         let formatted = sortedKeys
-                            .map { "\($0): \(displayedValue(for: $0))" }
+                            .map { "\($0): \(headers[$0] ?? "")" }
                             .joined(separator: "\n")
                         onCopy(formatted)
                         triggerLightHaptic()
@@ -1056,7 +1071,7 @@ private struct HeadersView: View {
                             let rawValue = headers[key] ?? ""
                             let visibleValue = displayedValue(for: key)
                             Button {
-                                onCopy("\(key): \(rawValue)")
+                                onCopy(rawValue)
                                 triggerLightHaptic()
                                 copyRowTask?.cancel()
                                 copiedKey = key
@@ -1097,7 +1112,29 @@ private struct HeadersView: View {
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("\(key): \(isSensitive(key) && !revealSensitive ? "masked" : rawValue)")
-                            .accessibilityHint("Tap to copy header")
+                            .accessibilityHint("Tap to copy value. Long-press for more copy options.")
+                            .contextMenu {
+                                Button {
+                                    onCopy(rawValue)
+                                    triggerLightHaptic()
+                                } label: {
+                                    Label("Copy value", systemImage: "doc.on.doc")
+                                }
+                                Button {
+                                    onCopy("\(key): \(rawValue)")
+                                    triggerLightHaptic()
+                                } label: {
+                                    Label("Copy as header line", systemImage: "text.alignleft")
+                                }
+                                if isSensitive(key), let token = SensitiveHeaders.extractToken(rawValue) {
+                                    Button {
+                                        onCopy(token)
+                                        triggerLightHaptic()
+                                    } label: {
+                                        Label("Copy token only", systemImage: "key")
+                                    }
+                                }
+                            }
 
                             if index < sortedKeys.count - 1 {
                                 Divider()

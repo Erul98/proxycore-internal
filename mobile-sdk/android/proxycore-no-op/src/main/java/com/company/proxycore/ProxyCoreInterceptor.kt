@@ -13,3 +13,13 @@ class ProxyCoreInterceptor : Interceptor {
         return chain.proceed(chain.request())
     }
 }
+
+/**
+ * Release no-op network interceptor that forwards requests untouched.
+ */
+class ProxyCoreNetworkInterceptor : Interceptor {
+    @Throws(IOException::class)
+    override fun intercept(chain: Interceptor.Chain): Response {
+        return chain.proceed(chain.request())
+    }
+}

@@ -66,8 +66,17 @@ object ProxyCore {
         }
     }
 
+    /** Application interceptor: Map Local + flow capture. Add with `addInterceptor`. */
     @JvmStatic
     fun interceptor(): Interceptor = ProxyCoreInterceptor()
+
+    /**
+     * Optional network interceptor that makes captured request headers match the wire
+     * (adds `Cookie` from the CookieJar and headers set by later interceptors, e.g. `Authorization`).
+     * Add with `addNetworkInterceptor`, alongside [interceptor].
+     */
+    @JvmStatic
+    fun networkInterceptor(): Interceptor = ProxyCoreNetworkInterceptor()
 
     @JvmStatic
     fun connectManually(wsUrl: String) {

@@ -111,12 +111,14 @@ public struct TrafficFlow: Codable, Sendable, Identifiable, Equatable {
         (URLComponents(string: url)?.queryItems ?? []).map { ($0.name, $0.value ?? "") }
     }
 
-    public func formatCURL() -> String {
+    /// - Parameter redactSecrets: replace sensitive header values with "[REDACTED]" (for reports that get shared).
+    public func formatCURL(redactSecrets: Bool = false) -> String {
         let escapeSingleQuotes: (String) -> String = { $0.replacingOccurrences(of: "'", with: "'\\''") }
         var headerArgs = ""
-        for (key, value) in request.headers.sorted(by: { $0.key < $1.key }) {
+        for (key, rawValue) in request.headers.sorted(by: { $0.key < $1.key }) {
             let lower = key.lowercased()
             if lower == "host" || lower == "content-length" { continue }
+            let value = redactSecrets && SensitiveHeaders.isSensitive(key) ? SensitiveHeaders.redact(rawValue) : rawValue
             let escaped = escapeSingleQuotes("\(key): \(value)")
             headerArgs += " \\\n  -H '\(escaped)'"
         }
@@ -129,11 +131,12 @@ public struct TrafficFlow: Codable, Sendable, Identifiable, Equatable {
         return curl
     }
 
-    public func formatJiraMarkdown() -> String {
+    /// Jira tickets are widely shared and long-lived, so secrets are redacted unless `includeSecrets` is true.
+    public func formatJiraMarkdown(includeSecrets: Bool = false) -> String {
         let deviceLabel = device.map { "\($0.name) (\($0.osVersion), \($0.appName) \($0.appVersion))" } ?? "iOS Device"
         let reqBody = request.body.isEmpty ? "_(empty)_" : request.body
         let resBody = response.body.isEmpty ? "_(empty)_" : response.body
-        let curl = formatCURL()
+        let curl = formatCURL(redactSecrets: !includeSecrets)
 
         return """
         ### API Failure Report: `\(method) \(path)`

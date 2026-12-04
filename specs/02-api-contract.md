@@ -60,6 +60,27 @@
 }
 ```
 
+**Header nhiều giá trị**: `headers` là map `tên → chuỗi`. Header lặp lại được nối như sau:
+- `Set-Cookie`: nối bằng `\n` (mỗi cookie một dòng). Không dùng dấu phẩy vì `Expires=Wed, 04 Dec …` cũng chứa dấu phẩy. iOS tách lại chuỗi Foundation đã gộp bằng dấu phẩy.
+- `Cookie`: nối bằng `; `.
+- Các header khác: nối bằng `, `.
+
+#### Sensitive headers
+
+SDK gửi **giá trị gốc** của mọi header lên Hub; việc che chỉ diễn ra ở UI. Danh sách dưới đây phải giống nhau ở `ui/src/utils/sensitiveHeaders.ts` và `ProxyCoreKit/SensitiveHeaders.swift`:
+- Tên cố định (không phân biệt hoa thường): `authorization`, `proxy-authorization`, `cookie`, `set-cookie`, `x-api-key`, `x-auth-token`, `x-access-token`, `x-refresh-token`, `x-csrf-token`, `x-xsrf-token`.
+- Hoặc tên chứa một trong: `auth`, `token`, `cookie`, `session`, `secret`, `apikey` / `api-key` / `api_key`, `signature`, `csrf`, `xsrf`.
+- Ngoại lệ (không nhạy cảm): `www-authenticate`, `proxy-authenticate`, `:authority`.
+
+Quy tắc hiển thị và copy (web + iOS):
+
+| Thao tác | Hành vi |
+| :--- | :--- |
+| Hiển thị | Mặc định che (`••••••••`). Một nút Reveal áp dụng cho cả Request và Response, giữ trong phiên (không lưu xuống đĩa). |
+| Copy một dòng | Luôn copy **giá trị gốc** (chỉ value). Header có scheme (`Bearer`, `Basic`, `Token`, `Digest`, `JWT`) có thêm "Copy token" (bỏ scheme). iOS: long-press → Copy value / Copy as header line / Copy token only. |
+| Copy All headers (iOS), Copy cURL | Giá trị gốc, vì mục đích là chạy lại request. |
+| Copy Jira | Mặc định thay bằng `[REDACTED]` (giữ scheme: `Bearer [REDACTED]`). Web: nút "Secrets hidden / Secrets in Jira"; iOS: long-press "Copy Jira with secrets". Phím tắt `⌘⇧J` luôn che. |
+
 ### 2.3. `MapLocalRule`
 ```json
 {

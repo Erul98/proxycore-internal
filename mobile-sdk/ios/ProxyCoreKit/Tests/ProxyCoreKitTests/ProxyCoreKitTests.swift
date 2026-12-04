@@ -325,7 +325,36 @@ struct ProxyCoreKitTests {
         #expect(curl.contains("--data-raw '{\"ok\":true}'"))
 
         let jira = flow.formatJiraMarkdown()
-        #expect(jira.contains(curl))
+        #expect(jira.contains(flow.formatCURL(redactSecrets: true)))
+        #expect(jira.contains("-H 'Authorization: Bearer [REDACTED]'"))
+        #expect(!jira.contains("Bearer abc"))
+        #expect(flow.formatJiraMarkdown(includeSecrets: true).contains(curl))
+    }
+
+    @Test("SensitiveHeaders matches the shared contract list and patterns")
+    func sensitiveHeaderMatching() {
+        for name in ["Authorization", "Cookie", "Set-Cookie", "X-Auth-Token", "x-access-token",
+                     "X-Refresh-Token", "X-CSRF-Token", "X-Session-Id", "X-Client-Secret", "x-api_key"] {
+            #expect(SensitiveHeaders.isSensitive(name), "\(name) should be sensitive")
+        }
+        for name in ["Content-Type", "Accept", "WWW-Authenticate", ":authority", "X-Request-Id"] {
+            #expect(!SensitiveHeaders.isSensitive(name), "\(name) should not be sensitive")
+        }
+        #expect(SensitiveHeaders.extractToken("Bearer abc.def") == "abc.def")
+        #expect(SensitiveHeaders.extractToken("abc.def") == nil)
+        #expect(SensitiveHeaders.redact("Basic dXNlcg==") == "Basic [REDACTED]")
+        #expect(SensitiveHeaders.redact("sid=1") == "[REDACTED]")
+    }
+
+    @Test("Folded Set-Cookie is split per cookie without breaking Expires dates")
+    func setCookieSplitting() {
+        let folded = "sid=abc; Path=/; Expires=Wed, 04 Dec 2026 10:00:00 GMT; HttpOnly, theme=dark; Max-Age=3600,lang=vi"
+        #expect(SetCookieSplitter.normalize(folded) == """
+        sid=abc; Path=/; Expires=Wed, 04 Dec 2026 10:00:00 GMT; HttpOnly
+        theme=dark; Max-Age=3600
+        lang=vi
+        """)
+        #expect(SetCookieSplitter.normalize("single=1") == "single=1")
     }
 
     @Test("ProxyCore persists manual hub URL and resets cleanly to auto discovery")

@@ -235,7 +235,11 @@ public final class ProxyCoreURLProtocol: URLProtocol, @unchecked Sendable {
 
         var resHeaders: [String: String] = [:]
         response?.allHeaderFields.forEach { key, val in
-            resHeaders[String(describing: key)] = String(describing: val)
+            let name = String(describing: key)
+            let value = String(describing: val)
+            resHeaders[name] = name.caseInsensitiveCompare("Set-Cookie") == .orderedSame
+                ? SetCookieSplitter.normalize(value)
+                : value
         }
         let resContentType = headerValue("Content-Type", in: resHeaders)
         let resBody = error != nil && responseData.isEmpty

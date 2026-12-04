@@ -75,9 +75,12 @@ ProxyCore.init(this, appName = "MyApp Staging")
 
 // 2) Gắn vào OkHttpClient.Builder
 val client = OkHttpClient.Builder()
-    .addInterceptor(ProxyCore.interceptor())
+    .addInterceptor(ProxyCore.interceptor())               // Map Local + capture
+    .addNetworkInterceptor(ProxyCore.networkInterceptor()) // header đúng như gửi đi: Cookie, Authorization…
     .build()
 ```
+
+> Không có `networkInterceptor()` thì flow sẽ thiếu `Cookie` (OkHttp gắn sau) và các header do interceptor đăng ký **sau** ProxyCore thêm vào (ví dụ auth interceptor).
 
 ---
 

@@ -12,7 +12,12 @@ function formatBodyPreview(body: string, maxLen = 4000): string {
   }
 }
 
-export function formatJiraBugReport(flow: TrafficFlow): string {
+export interface JiraReportOptions {
+  /** Jira tickets are widely shared and long-lived: secrets are redacted unless explicitly requested. */
+  includeSecrets?: boolean;
+}
+
+export function formatJiraBugReport(flow: TrafficFlow, options: JiraReportOptions = {}): string {
   const ts = new Date(flow.timestamp).toISOString();
   const device = flow.device;
   const deviceLabel = device
@@ -32,7 +37,7 @@ export function formatJiraBugReport(flow: TrafficFlow): string {
     "",
     "#### Reproduce via cURL",
     "```bash",
-    generateCurlCommand(flow),
+    generateCurlCommand(flow, { redactSecrets: !options.includeSecrets }),
     "```",
     "",
     "#### Request Body",

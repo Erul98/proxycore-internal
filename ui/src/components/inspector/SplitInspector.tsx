@@ -5,6 +5,7 @@ import { useProxyStore } from "../../store/useProxyStore";
 import { generateCurlCommand } from "../../utils/curlGenerator";
 import { formatStatusLabel, getMethodClass, getStatusBadgeClass } from "../../utils/flowStyles";
 import { formatJiraBugReport } from "../../utils/jiraFormatter";
+import { extractToken, isSensitiveHeader, MASK } from "../../utils/sensitiveHeaders";
 import { JsonTreeViewer } from "./JsonTreeViewer";
 
 type InspectorTab = "request" | "response" | "headers";
@@ -21,14 +22,6 @@ const MIN_TABLE_WIDTH = 240;
 const MIN_INSPECTOR_WIDTH = 260;
 const MIN_TABLE_HEIGHT = 180;
 const MIN_INSPECTOR_HEIGHT = 180;
-
-const SENSITIVE_HEADERS = new Set([
-  "authorization",
-  "cookie",
-  "set-cookie",
-  "x-api-key",
-  "proxy-authorization",
-]);
 
 function readStoredNumber(key: string, fallback: number): number {
   try {
@@ -88,6 +81,9 @@ interface HeadersTableProps {
   title: string;
   headers: [string, string][];
   onCopy: (text: string, label: string) => Promise<void> | void;
+  /** Shared by every headers table so one click reveals request + response secrets. */
+  revealed: boolean;
+  onToggleReveal: () => void;
   compactHeader?: boolean;
 }
 
@@ -95,10 +91,11 @@ const HeadersTable: React.FC<HeadersTableProps> = ({
   title,
   headers,
   onCopy,
+  revealed,
+  onToggleReveal,
   compactHeader = false,
 }) => {
-  const [revealed, setRevealed] = useState(false);
-  const [copiedHeader, setCopiedHeader] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -109,16 +106,17 @@ const HeadersTable: React.FC<HeadersTableProps> = ({
     };
   }, []);
 
-  const hasSensitive = headers.some(([k]) => SENSITIVE_HEADERS.has(k.toLowerCase()));
+  const hasSensitive = headers.some(([k]) => isSensitiveHeader(k));
 
-  const handleRowCopy = async (key: string, val: string) => {
-    await onCopy(val, `header "${key}"`);
-    setCopiedHeader(key);
+  // Copying always yields the raw value: masking only guards the screen, not the clipboard.
+  const copyWithFeedback = async (feedbackKey: string, text: string, label: string) => {
+    await onCopy(text, label);
+    setCopiedKey(feedbackKey);
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
     }
     timerRef.current = window.setTimeout(() => {
-      setCopiedHeader((curr) => (curr === key ? null : curr));
+      setCopiedKey((curr) => (curr === feedbackKey ? null : curr));
       timerRef.current = null;
     }, 1800);
   };
@@ -132,9 +130,10 @@ const HeadersTable: React.FC<HeadersTableProps> = ({
         {hasSensitive && (
           <button
             type="button"
-            onClick={() => setRevealed((v) => !v)}
+            onClick={onToggleReveal}
             className="flex items-center gap-1 rounded border border-slate-800 bg-slate-950 px-1.5 py-0.5 font-sans text-[10px] text-slate-300 hover:border-slate-700 hover:text-white"
             aria-label={revealed ? "Hide sensitive headers" : "Reveal sensitive headers"}
+            aria-pressed={revealed}
           >
             {revealed ? (
               <>
@@ -156,33 +155,56 @@ const HeadersTable: React.FC<HeadersTableProps> = ({
           <div className="px-1.5 py-2 text-slate-400">No headers</div>
         ) : (
           headers.map(([k, v]) => {
-            const isSensitive = SENSITIVE_HEADERS.has(k.toLowerCase());
-            const isMasked = isSensitive && !revealed;
-            const isCopied = copiedHeader === k;
+            const isMasked = isSensitiveHeader(k) && !revealed;
+            const token = isSensitiveHeader(k) ? extractToken(v) : null;
+            const valueKey = `${k}:value`;
+            const tokenKey = `${k}:token`;
             return (
-              <button
+              <div
                 key={k}
-                type="button"
-                onClick={() => void handleRowCopy(k, v)}
-                title={`Click to copy ${k}`}
-                className="group grid w-full grid-cols-[minmax(100px,38%)_1fr] items-start gap-2 rounded px-1.5 py-1 text-left transition-colors hover:bg-slate-800/50"
+                className="group grid w-full grid-cols-[minmax(100px,38%)_1fr_auto] items-start gap-2 rounded px-1.5 py-1 transition-colors hover:bg-slate-800/50"
               >
                 <span className="truncate text-sky-300">{k}</span>
-                <span className="flex min-w-0 items-start justify-between gap-2">
-                  <span className={`min-w-0 break-all ${isMasked ? "text-slate-400" : "text-slate-300"}`}>
-                    {isMasked ? "••••••••" : v}
-                  </span>
+                <button
+                  type="button"
+                  onClick={() => void copyWithFeedback(valueKey, v, `header "${k}"`)}
+                  title={`Click to copy ${k} value`}
+                  className="min-w-0 text-left"
+                >
                   <span
-                    className={`shrink-0 font-sans text-[10px] ${
-                      isCopied
-                        ? "text-emerald-400"
-                        : "text-slate-400 opacity-0 transition-opacity group-hover:opacity-100"
+                    className={`block min-w-0 break-all whitespace-pre-wrap ${
+                      isMasked ? "text-slate-400" : "text-slate-300"
                     }`}
                   >
-                    {isCopied ? "Copied!" : "Copy"}
+                    {isMasked ? MASK : v}
+                  </span>
+                </button>
+                <span className="flex shrink-0 items-start gap-1.5 font-sans text-[10px]">
+                  {token !== null && (
+                    <button
+                      type="button"
+                      onClick={() => void copyWithFeedback(tokenKey, token, `${k} token`)}
+                      title={`Copy ${k} token without its scheme`}
+                      className={
+                        copiedKey === tokenKey
+                          ? "text-emerald-400"
+                          : "text-amber-300/80 opacity-0 transition-opacity group-hover:opacity-100 hover:text-amber-200 focus:opacity-100"
+                      }
+                    >
+                      {copiedKey === tokenKey ? "Copied!" : "Token"}
+                    </button>
+                  )}
+                  <span
+                    className={
+                      copiedKey === valueKey
+                        ? "text-emerald-400"
+                        : "text-slate-400 opacity-0 transition-opacity group-hover:opacity-100"
+                    }
+                  >
+                    {copiedKey === valueKey ? "Copied!" : "Copy"}
                   </span>
                 </span>
-              </button>
+              </div>
             );
           })
         )}
@@ -210,6 +232,10 @@ export const SplitInspector: React.FC = () => {
     readStoredNumber(STORAGE_KEYS.heightPx, 340)
   );
   const [copiedAction, setCopiedAction] = useState<string | null>(null);
+  // Session-scoped (not persisted): secrets start masked on every app launch.
+  const [revealSecrets, setRevealSecrets] = useState(false);
+  const [jiraIncludeSecrets, setJiraIncludeSecrets] = useState(false);
+  const toggleRevealSecrets = useCallback(() => setRevealSecrets((v) => !v), []);
 
   const sectionRef = useRef<HTMLElement | null>(null);
   const [containerSize, setContainerSize] = useState<{ width: number; height: number }>(() => ({
@@ -503,7 +529,13 @@ export const SplitInspector: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => void copyContent(formatJiraBugReport(flow), "Jira Log", "jira")}
+                onClick={() =>
+                  void copyContent(
+                    formatJiraBugReport(flow, { includeSecrets: jiraIncludeSecrets }),
+                    jiraIncludeSecrets ? "Jira Log (with secrets)" : "Jira Log",
+                    "jira"
+                  )
+                }
                 className={`flex items-center gap-1 rounded border px-2 py-1 text-[10.5px] transition-colors ${
                   copiedAction === "jira"
                     ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
@@ -522,6 +554,25 @@ export const SplitInspector: React.FC = () => {
                     <kbd className="ml-0.5 font-mono text-[9px] text-slate-400">{scJira}</kbd>
                   </>
                 )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setJiraIncludeSecrets((v) => !v)}
+                aria-pressed={jiraIncludeSecrets}
+                title={
+                  jiraIncludeSecrets
+                    ? "Jira Log includes raw tokens/cookies. Click to redact them."
+                    : "Jira Log redacts tokens/cookies. Click to include them."
+                }
+                className={`flex items-center gap-1 rounded border px-1.5 py-1 text-[10.5px] transition-colors ${
+                  jiraIncludeSecrets
+                    ? "border-amber-500/50 bg-amber-500/15 text-amber-200"
+                    : "border-slate-800 bg-slate-950 text-slate-400 hover:bg-slate-800"
+                }`}
+              >
+                {jiraIncludeSecrets ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
+                <span>{jiraIncludeSecrets ? "Secrets in Jira" : "Secrets hidden"}</span>
               </button>
 
               <button
@@ -594,6 +645,8 @@ export const SplitInspector: React.FC = () => {
                       title="Request Headers"
                       headers={reqHeaders}
                       onCopy={(text, label) => copyContent(text, label)}
+                      revealed={revealSecrets}
+                      onToggleReveal={toggleRevealSecrets}
                       compactHeader
                     />
                   </div>
@@ -645,6 +698,8 @@ export const SplitInspector: React.FC = () => {
                       title="Response Headers"
                       headers={resHeaders}
                       onCopy={(text, label) => copyContent(text, label)}
+                      revealed={revealSecrets}
+                      onToggleReveal={toggleRevealSecrets}
                       compactHeader
                     />
                   </div>
@@ -694,11 +749,15 @@ export const SplitInspector: React.FC = () => {
                     title="Request Headers"
                     headers={reqHeaders}
                     onCopy={(text, label) => copyContent(text, label)}
+                    revealed={revealSecrets}
+                    onToggleReveal={toggleRevealSecrets}
                   />
                   <HeadersTable
                     title="Response Headers"
                     headers={resHeaders}
                     onCopy={(text, label) => copyContent(text, label)}
+                    revealed={revealSecrets}
+                    onToggleReveal={toggleRevealSecrets}
                   />
                 </div>
               )}
