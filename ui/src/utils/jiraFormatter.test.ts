@@ -120,9 +120,9 @@ describe("formatJiraBugReport", () => {
     };
 
     const redacted = formatJiraBugReport(flow);
-    expect(redacted).toContain("-H 'Authorization: Bearer [REDACTED]'");
-    expect(redacted).toContain("-H 'Cookie: [REDACTED]'");
-    expect(redacted).toContain("-H 'X-Access-Token: [REDACTED]'");
+    expect(redacted).toContain("-H 'Authorization: Bearer <redacted>'");
+    expect(redacted).toContain("-H 'Cookie: <redacted>'");
+    expect(redacted).toContain("-H 'X-Access-Token: <redacted>'");
     expect(redacted).toContain("-H 'Accept: application/json'");
     expect(redacted).not.toContain("eyJ.secret.sig");
 

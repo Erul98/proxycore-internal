@@ -133,7 +133,7 @@ public struct TrafficFlow: Codable, Sendable, Identifiable, Equatable {
         (URLComponents(string: url)?.queryItems ?? []).map { ($0.name, $0.value ?? "") }
     }
 
-    /// - Parameter redactSecrets: replace sensitive header values with "[REDACTED]" (for reports that get shared).
+    /// - Parameter redactSecrets: replace sensitive header values with "<redacted>" (for reports that get shared).
     public func formatCURL(redactSecrets: Bool = false) -> String {
         let escapeSingleQuotes: (String) -> String = { $0.replacingOccurrences(of: "'", with: "'\\''") }
         var headerArgs = ""

@@ -2,7 +2,7 @@ import type { TrafficFlow } from "../types/contract";
 import { isSensitiveHeader, redactHeaderValue } from "./sensitiveHeaders";
 
 export interface CurlOptions {
-  /** Replace sensitive header values with "[REDACTED]" (for reports that get shared). */
+  /** Replace sensitive header values with "<redacted>" (for reports that get shared). */
   redactSecrets?: boolean;
 }
 

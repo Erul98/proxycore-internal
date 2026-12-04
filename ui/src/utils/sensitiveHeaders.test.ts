@@ -36,7 +36,7 @@ describe("extractToken / redactHeaderValue", () => {
   });
 
   it("keeps the scheme when redacting", () => {
-    expect(redactHeaderValue("Bearer abc")).toBe("Bearer [REDACTED]");
-    expect(redactHeaderValue("sid=1; uid=2")).toBe("[REDACTED]");
+    expect(redactHeaderValue("Bearer abc")).toBe("Bearer <redacted>");
+    expect(redactHeaderValue("sid=1; uid=2")).toBe("<redacted>");
   });
 });

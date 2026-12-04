@@ -25,7 +25,8 @@ const NON_SENSITIVE_HEADER_NAMES = new Set([
 ]);
 
 export const MASK = "••••••••";
-export const REDACTED = "[REDACTED]";
+// Matches the iOS SDK RedactionPolicy.placeholder.
+export const REDACTED = "<redacted>";
 
 export function isSensitiveHeader(name: string): boolean {
   const lower = name.trim().toLowerCase();
@@ -41,7 +42,7 @@ export function extractToken(value: string): string | null {
   return match ? match[2] : null;
 }
 
-/** Masks a sensitive value but keeps the auth scheme so reports stay readable ("Bearer [REDACTED]"). */
+/** Masks a sensitive value but keeps the auth scheme so reports stay readable ("Bearer <redacted>"). */
 export function redactHeaderValue(value: string, placeholder: string = REDACTED): string {
   const match = AUTH_SCHEME.exec(value.trim());
   return match ? `${match[1]} ${placeholder}` : placeholder;

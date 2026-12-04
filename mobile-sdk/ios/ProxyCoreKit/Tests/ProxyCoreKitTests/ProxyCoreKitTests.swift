@@ -329,7 +329,7 @@ struct ProxyCoreKitTests {
 
         let jira = flow.formatJiraMarkdown()
         #expect(jira.contains(flow.formatCURL(redactSecrets: true)))
-        #expect(jira.contains("-H 'Authorization: Bearer [REDACTED]'"))
+        #expect(jira.contains("-H 'Authorization: Bearer <redacted>'"))
         #expect(!jira.contains("Bearer abc"))
         #expect(flow.formatJiraMarkdown(includeSecrets: true).contains(curl))
     }
@@ -345,8 +345,8 @@ struct ProxyCoreKitTests {
         }
         #expect(SensitiveHeaders.extractToken("Bearer abc.def") == "abc.def")
         #expect(SensitiveHeaders.extractToken("abc.def") == nil)
-        #expect(SensitiveHeaders.redact("Basic dXNlcg==") == "Basic [REDACTED]")
-        #expect(SensitiveHeaders.redact("sid=1") == "[REDACTED]")
+        #expect(SensitiveHeaders.redact("Basic dXNlcg==") == "Basic <redacted>")
+        #expect(SensitiveHeaders.redact("sid=1") == "<redacted>")
     }
 
     @Test("Folded Set-Cookie is split per cookie without breaking Expires dates")

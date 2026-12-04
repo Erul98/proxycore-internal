@@ -4,7 +4,8 @@ import Foundation
 /// Keep in sync with specs/02-api-contract.md §"Sensitive headers" (web: ui/src/utils/sensitiveHeaders.ts).
 public enum SensitiveHeaders {
     public static let mask = "••••••••"
-    public static let redacted = "[REDACTED]"
+    /// Same placeholder the SDK writes at capture time, so reports read the same either way.
+    public static let redacted = RedactionPolicy.placeholder
 
     private static let names: Set<String> = [
         "authorization",
@@ -45,7 +46,7 @@ public enum SensitiveHeaders {
         splitScheme(value)?.token
     }
 
-    /// Masks a value but keeps the auth scheme so reports stay readable ("Bearer [REDACTED]").
+    /// Masks a value but keeps the auth scheme so reports stay readable ("Bearer <redacted>").
     public static func redact(_ value: String, placeholder: String = redacted) -> String {
         guard let parts = splitScheme(value) else { return placeholder }
         return "\(parts.scheme) \(placeholder)"

@@ -83,7 +83,7 @@ Quy tắc hiển thị và copy (web + iOS):
 | Hiển thị | Mặc định che (`••••••••`). Một nút Reveal áp dụng cho cả Request và Response, giữ trong phiên (không lưu xuống đĩa). |
 | Copy một dòng | Luôn copy **giá trị gốc** (chỉ value). Header có scheme (`Bearer`, `Basic`, `Token`, `Digest`, `JWT`) có thêm "Copy token" (bỏ scheme). iOS: long-press → Copy value / Copy as header line / Copy token only. |
 | Copy All headers (iOS), Copy cURL | Giá trị gốc, vì mục đích là chạy lại request. |
-| Copy Jira | Mặc định thay bằng `[REDACTED]` (giữ scheme: `Bearer [REDACTED]`). Web: nút "Secrets hidden / Secrets in Jira"; iOS: long-press "Copy Jira with secrets". Phím tắt `⌘⇧J` luôn che. |
+| Copy Jira | Mặc định thay bằng `<redacted>` (giữ scheme: `Bearer <redacted>`). Web: nút "Secrets hidden / Secrets in Jira"; iOS: long-press "Copy Jira with secrets". Phím tắt `⌘⇧J` luôn che. |
 
 ### 2.3. `MapLocalRule`
 ```json
