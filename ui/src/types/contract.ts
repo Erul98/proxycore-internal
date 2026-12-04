@@ -59,6 +59,9 @@ export interface SystemInfo {
   certInstalled: boolean;
   sandboxed?: boolean;
   certPath?: string;
+  /** `wsUrl?pk=<pairing key>`; encoded in the Desktop QR code. */
+  pairingUrl?: string;
+  pairingRequired?: boolean;
 }
 
 export type UIInboundEventType =

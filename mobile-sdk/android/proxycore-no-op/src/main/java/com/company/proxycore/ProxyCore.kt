@@ -28,6 +28,14 @@ object ProxyCore {
     }
 
     @JvmStatic
+    fun unpair() {
+        // No-op in release builds.
+    }
+
+    @JvmStatic
+    fun isPaired(): Boolean = false
+
+    @JvmStatic
     fun shutdown() {
         // No-op in release builds.
     }

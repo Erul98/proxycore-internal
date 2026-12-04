@@ -1,6 +1,5 @@
 import Foundation
 
-#if DEBUG
 /// URLProtocol subclass that intercepts URLSession requests, evaluates Map Local rules in RAM,
 /// and forwards real requests through an isolated URLSession with loop prevention.
 public final class ProxyCoreURLProtocol: URLProtocol, @unchecked Sendable {
@@ -18,8 +17,7 @@ public final class ProxyCoreURLProtocol: URLProtocol, @unchecked Sendable {
     private static let passthroughDelegate = PassthroughSessionDelegate()
 
     private static let passthroughSession: URLSession = {
-        let config = URLSessionConfiguration.default
-        config.protocolClasses = (config.protocolClasses ?? []).filter { $0 != ProxyCoreURLProtocol.self }
+        let config = SessionConfigurationInjector.makeInternalConfiguration()
         let queue = OperationQueue()
         queue.name = "com.proxycore.passthrough.delegate"
         queue.maxConcurrentOperationCount = OperationQueue.defaultMaxConcurrentOperationCount
@@ -27,6 +25,10 @@ public final class ProxyCoreURLProtocol: URLProtocol, @unchecked Sendable {
     }()
 
     public override class func canInit(with request: URLRequest) -> Bool {
+        // Registered / injected configurations stay in place after `stop()`; pass everything through then.
+        guard ProxyCore.shared.isInterceptionActive else {
+            return false
+        }
         guard let scheme = request.url?.scheme?.lowercased(),
               scheme == "http" || scheme == "https" else {
             return false
@@ -219,28 +221,39 @@ public final class ProxyCoreURLProtocol: URLProtocol, @unchecked Sendable {
         rule: MapLocalRule?,
         startedAt: Date
     ) {
-        let urlObj = request.url
-        let rawURL = urlObj?.absoluteString ?? ""
+        let policy = ProxyCore.shared.redactionPolicy
+        let rawURL = Redactor.redactURL(request.url?.absoluteString ?? "", policy: policy)
+        let urlObj = URL(string: rawURL) ?? request.url
         let host = urlObj?.host ?? ""
         let pathOnly = urlObj?.path.isEmpty == false ? urlObj!.path : "/"
         let pathWithQuery = urlObj?.query.map { "\(pathOnly)?\($0)" } ?? pathOnly
 
-        let reqHeaders = Self.mergeRequestHeaders(
+        let mergedReqHeaders = Self.mergeRequestHeaders(
             explicit: request.allHTTPHeaderFields ?? [:],
             fallback: finalTaskRequest?.allHTTPHeaderFields ?? [:],
-            url: urlObj
+            url: request.url
         )
+        let reqHeaders = Redactor.redactHeaders(mergedReqHeaders, policy: policy)
         let reqContentType = headerValue("Content-Type", in: reqHeaders)
-        let reqBody = BodySanitizer.sanitize(data: requestBodyBytes, contentType: reqContentType)
+        let reqBody = Redactor.redactBody(
+            BodySanitizer.sanitize(data: requestBodyBytes, contentType: reqContentType),
+            contentType: reqContentType,
+            policy: policy
+        )
 
-        var resHeaders: [String: String] = [:]
+        var rawResHeaders: [String: String] = [:]
         response?.allHeaderFields.forEach { key, val in
-            resHeaders[String(describing: key)] = String(describing: val)
+            rawResHeaders[String(describing: key)] = String(describing: val)
         }
+        let resHeaders = Redactor.redactHeaders(rawResHeaders, policy: policy)
         let resContentType = headerValue("Content-Type", in: resHeaders)
         let resBody = error != nil && responseData.isEmpty
             ? error!.localizedDescription
-            : BodySanitizer.sanitize(data: responseData, contentType: resContentType)
+            : Redactor.redactBody(
+                BodySanitizer.sanitize(data: responseData, contentType: resContentType),
+                contentType: resContentType,
+                policy: policy
+            )
 
         let startedMs = Int64(startedAt.timeIntervalSince1970 * 1000)
         let durationMs = Int64(max(0, Date().timeIntervalSince(startedAt) * 1000))
@@ -379,4 +392,3 @@ private final class PassthroughSessionDelegate: NSObject, URLSessionDataDelegate
         completionHandler(request)
     }
 }
-#endif

@@ -1,4 +1,3 @@
-#if DEBUG
 import CoreFoundation
 import SwiftUI
 #if canImport(UIKit)
@@ -1459,4 +1458,3 @@ private func copyToClipboard(_ text: String) {
     NSPasteboard.general.setString(text, forType: .string)
     #endif
 }
-#endif

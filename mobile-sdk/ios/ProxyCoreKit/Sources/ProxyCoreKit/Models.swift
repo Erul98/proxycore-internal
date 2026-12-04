@@ -7,9 +7,31 @@ public enum ProxyCoreEventType: String, Codable, Sendable {
     case syncRules = "SYNC_RULES"
     case heartbeat = "HEARTBEAT"
     case ack = "ACK"
+    case authChallenge = "AUTH_CHALLENGE"
+    case authResponse = "AUTH_RESPONSE"
 
     // Dotted contract aliases accepted on inbound sync frames
     case aliasRulesSync = "rules.sync"
+}
+
+/// Hub -> SDK, first frame on `/ws/sdk-ingest`: the Hub's nonce and its proof of the pairing key.
+public struct AuthChallengePayload: Codable, Sendable, Equatable {
+    public let hubNonce: String
+    public let hubProof: String
+
+    public init(hubNonce: String, hubProof: String) {
+        self.hubNonce = hubNonce
+        self.hubProof = hubProof
+    }
+}
+
+/// SDK -> Hub, sent only after the Hub's proof checked out.
+public struct AuthResponsePayload: Codable, Sendable, Equatable {
+    public let sdkProof: String
+
+    public init(sdkProof: String) {
+        self.sdkProof = sdkProof
+    }
 }
 
 public struct DeviceInfo: Codable, Sendable, Equatable {

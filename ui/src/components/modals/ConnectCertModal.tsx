@@ -30,6 +30,9 @@ export const ConnectCertModal: React.FC = () => {
 
   const isWin = !isMac;
   const wsUrl = systemInfo?.wsUrl ?? "ws://127.0.0.1:8081/ws/sdk-ingest";
+  // The QR / copied URL carries the pairing key (`?pk=`); the SDK stores it and only streams to this Hub.
+  const pairingUrl = systemInfo?.pairingUrl || wsUrl;
+  const pairingRequired = Boolean(systemInfo?.pairingRequired);
   const proxyPort = systemInfo?.proxyPort ?? 8888;
   const proxyActive = systemInfo?.systemProxyEnabled ?? false;
   const isSandboxed = Boolean(systemInfo?.sandboxed);
@@ -83,12 +86,12 @@ export const ConnectCertModal: React.FC = () => {
               }`}
           >
             <div className="shrink-0 rounded-lg bg-white p-2 shadow">
-              <QRCodeSVG value={wsUrl} size={96} />
+              <QRCodeSVG value={pairingUrl} size={96} />
             </div>
 
             <div className="min-w-0 space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold text-white">Mobile SDK QR Fallback</span>
+                <span className="font-semibold text-white">Pair Mobile SDK</span>
                 {isWin && (
                   <span className="rounded border border-amber-500/40 bg-amber-500/20 px-1.5 py-0.5 font-mono text-[10px] text-amber-300">
                     Recommended on Windows 11
@@ -96,17 +99,19 @@ export const ConnectCertModal: React.FC = () => {
                 )}
               </div>
               <p className="text-[11px] text-slate-300">
-                {isWin
-                  ? "Corporate Wi-Fi or Windows Defender Firewall often blocks mDNS/Bonjour (UDP :5353). Scan this QR from Mobile SDK to connect directly:"
-                  : "If Bonjour auto-discovery (_proxycore._tcp) is unavailable, scan or paste this URI in Mobile SDK:"}
+                {pairingRequired
+                  ? "Scan this QR once per device (Shake Inspector → Scan QR). It pairs the app with this Hub; after that Bonjour auto-discovery reconnects on its own."
+                  : isWin
+                    ? "Corporate Wi-Fi or Windows Defender Firewall often blocks mDNS/Bonjour (UDP :5353). Scan this QR from Mobile SDK to connect directly:"
+                    : "If Bonjour auto-discovery (_proxycore._tcp) is unavailable, scan or paste this URI in Mobile SDK:"}
               </p>
               <div className="flex items-center gap-2 rounded border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-mono text-[11px] text-cyan-300">
                 <span className="truncate">{wsUrl}</span>
                 <button
                   type="button"
-                  onClick={() => copyText(wsUrl, "WebSocket URL")}
+                  onClick={() => copyText(pairingUrl, "Pairing URL")}
                   className="shrink-0 text-slate-400 hover:text-white"
-                  title="Copy WebSocket URL"
+                  title="Copy pairing URL (includes the pairing key)"
                 >
                   <Copy className="h-3.5 w-3.5" />
                 </button>

@@ -19,10 +19,15 @@ Mobile SDK chặn request trực tiếp trong app (`#if DEBUG` / `debugImplement
 
 ### iOS (`ProxyCoreKit` — v3.2.1, iOS 15+, Swift 6)
 
-#### Cách 1: CocoaPods (Khuyên dùng — chỉ chạy trên Debug)
-Thêm vào `Podfile`:
+#### Cách 1: CocoaPods (Khuyên dùng)
+SDK **không** dựa vào `#if DEBUG`: nó trơ hoàn toàn cho tới khi app gọi `ProxyCore.start(...)`. Vì vậy:
+- Link pod vào **target dành cho dev/QA** (mọi configuration, kể cả Release, nếu QA cài bản Release-config), **không** link vào target phát hành App Store. Lý do: SDK có mã truy cập camera (quét QR), App Store Connect sẽ đòi `NSCameraUsageDescription` cho mọi binary chứa mã này.
+- Quyết định bật lúc chạy, ví dụ theo một khóa Info.plist chỉ đặt cho build dev.
+
 ```ruby
-pod 'ProxyCoreKit', :git => 'https://github.com/Erul98/ProxyCoreKit.git', :tag => '3.2.1', :configurations => ['Debug']
+target 'MyApp-Dev' do
+  pod 'ProxyCoreKit', :git => 'https://github.com/Erul98/ProxyCoreKit.git', :tag => '<version>'
+end
 ```
 
 #### Cách 2: Swift Package Manager (Binary XCFramework hoặc local package)
@@ -31,23 +36,30 @@ pod 'ProxyCoreKit', :git => 'https://github.com/Erul98/ProxyCoreKit.git', :tag =
 > Repo `Erul98/ProxyCoreKit` được cập nhật thủ công từ `ProxyCoreKit.xcframework.zip` trong GitHub Release; CI của repo này không tự đẩy Pod/SPM.
 - Hoặc local package: `mobile-sdk/ios/ProxyCoreKit`
 
-#### Khởi tạo trong `AppDelegate` / `App.init()`
+#### Khởi tạo trong `AppDelegate` / `App.init()` (gọi sớm, trước khi tạo `URLSession` / Alamofire `Session`)
 ```swift
-#if DEBUG
 import ProxyCoreKit
-#endif
 
-// 1) Khởi động SDK + Shake-to-Open Inspector
-#if DEBUG
-ProxyCore.start(appName: "MyApp Staging", appVersion: "1.0.0", enableShakeInspector: true)
-#endif
-
-// 2) Nếu app dùng URLSessionConfiguration riêng (Alamofire / custom session):
-let config = URLSessionConfiguration.default
-#if DEBUG
-ProxyCore.configure(sessionConfiguration: config)
-#endif
+if Bundle.main.object(forInfoDictionaryKey: "ENABLE_NETWORK_LOGGER") as? String == "YES" {
+    ProxyCore.start(
+        appName: "MyApp Staging",
+        enableShakeInspector: true,
+        interceptAllSessions: true,                        // bắt cả Alamofire / SDK bên thứ ba
+        redaction: .default(addingHeaderNames: ["X-Session-Id"]) // ẩn thêm header riêng của app
+    )
+}
 ```
+- `interceptAllSessions` (mặc định `true`) chèn `ProxyCoreURLProtocol` vào mọi `URLSessionConfiguration.default` / `.ephemeral` tạo **sau** `start`. Session tạo trước đó: gọi `ProxyCore.configure(sessionConfiguration:)` (an toàn khi gọi vô điều kiện, SDK bỏ qua request khi chưa `start`).
+- `redaction` (mặc định `.default`) thay giá trị header/khóa nhạy cảm (`Authorization`, `Cookie`, `password`, `otp`, `access_token`, …) bằng `<redacted>` trước khi lưu hay gửi lên Desktop. App vẫn nhận dữ liệu thật. `.none` để tắt.
+- **Ghép cặp:** lần đầu, mở Shake Inspector → **Scan QR** trong **Connect & Certs** của Desktop. QR chứa khóa ghép cặp; sau đó Bonjour tự kết nối lại. SDK không gửi gì cho Hub chưa chứng minh được khóa này. `ProxyCore.unpair()` để quên khóa.
+
+#### Info.plist (target dev)
+| Khóa | Giá trị | Vì sao |
+| :--- | :--- | :--- |
+| `NSLocalNetworkUsageDescription` | Mô tả việc kết nối ProxyCore Desktop | Bắt buộc để kết nối tới máy trong LAN |
+| `NSBonjourServices` | `["_proxycore._tcp"]` | Thiếu thì `NWBrowser` không tìm thấy Hub |
+| `NSCameraUsageDescription` | Mô tả việc quét QR ghép cặp | Màn Scan QR dùng camera |
+| `NSAppTransportSecurity` → `NSAllowsLocalNetworking` | `YES` | Kết nối `ws://` tới IP LAN |
 
 ---
 
@@ -106,7 +118,7 @@ val client = OkHttpClient.Builder()
    - **macOS Native App (`ProxyCoreMac`):** Mở `ProxyCore.app` từ `ProxyCore-Direct.dmg` (hoặc build bằng `make mac-dmg`).
      > ⚠️ DMG build từ CI **chưa ký Developer ID và chưa notarize**, Gatekeeper sẽ chặn lần mở đầu. Chuột phải `ProxyCore.app` → **Open**, hoặc chạy `xattr -dr com.apple.quarantine /Applications/ProxyCore.app`.
    - **Single binary CLI:** Tải `proxycore-darwin-arm64`, `proxycore-darwin-amd64`, hoặc `proxycore-windows-amd64.exe` từ GitHub Releases và chạy trực tiếp — trình duyệt tự mở `http://127.0.0.1:8081`.
-2. **Kết nối điện thoại (Zero-Cert)**:
+2. **Kết nối điện thoại (Zero-Cert)**: lần đầu mỗi thiết bị phải **quét QR trong Connect & Certs** để ghép cặp (QR chứa khóa; SDK chỉ gửi dữ liệu cho Hub giữ khóa đó). Desktop UI và REST API chỉ mở từ chính máy chạy Hub. Hub vẫn nhận SDK đời cũ (chưa hỗ trợ ghép cặp) nếu chạy với `--allow-unpaired`, nhưng lưu lượng của chúng không được xác thực.
    - **macOS / Wi-Fi thông thường:** App debug tự tìm Desktop qua Bonjour/mDNS (`_proxycore._tcp`).
    - **Windows 11 / Wi-Fi công ty chặn mDNS:** Bấm **Connect & Certs** trên Desktop → trên iPhone mở **Shake Inspector** (lắc máy hoặc `⌘⌃Z` trên Simulator) → bấm **Scan QR** để quét mã QR (hoặc nhập tay `ws://<LAN_IP>:8081/ws/sdk-ingest`). Trên Android, chạm **Floating Bubble** để nhập/kết nối.
 3. **Bắt lỗi & Handoff**: Khi gặp API lỗi (`4xx`/`5xx`), mở Inspector trên điện thoại và bấm **Send to Desktop** → dòng request tự động nhảy lên đầu và phát sáng màu cyan trên máy tính để Dev xem JSON Tree, bấm **Copy cURL** hoặc **Copy Jira Log**.

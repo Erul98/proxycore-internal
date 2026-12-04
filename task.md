@@ -25,6 +25,10 @@
 - [x] Android `proxycore-no-op`: Release-safe empty stub
 - [x] Cấu hình `maven-publish` cho `:proxycore-debug` & `:proxycore-no-op` (`io.github.erul98:*:3.2.1`)
 - [ ] Tự động `gradle publish` lên GitHub Packages trong CI (hiện publish thủ công)
+- [x] iOS SDK: bỏ `#if DEBUG`, trơ tới khi `start`; bắt mọi `URLSession` (`interceptAllSessions`); ẩn header/khóa nhạy cảm (`RedactionPolicy`)
+- [x] Ghép cặp SDK ↔ Hub bằng HMAC (`AUTH_CHALLENGE` / `AUTH_RESPONSE`, QR `?pk=`), Hub giới hạn UI/API trong máy local (iOS + Android + Hub + Desktop UI)
+- [ ] Android SDK: ẩn header/khóa nhạy cảm như iOS
+- [ ] Nâng version (EngineVersion, podspec, Gradle, UI) và phát hành XCFramework mới lên `Erul98/ProxyCoreKit`
 
 ## Phase 4: Packaging & Rollout
 - [x] Cấu hình `go:embed` đóng gói UI vào Go binary (Single Executable)

@@ -1,5 +1,5 @@
 import Foundation
-#if canImport(UIKit) && DEBUG
+#if canImport(UIKit)
 import SwiftUI
 import UIKit
 

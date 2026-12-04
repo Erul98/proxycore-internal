@@ -11,7 +11,7 @@
   * Service Type: `_proxycore._tcp`
   * Domain: `local.`
   * TXT Records: `version=<EngineVersion>` (hiện là `3.2.1`, lấy từ `hub.EngineVersion`), `ws_port=8081`, `proxy_port=8888`, `os=darwin|windows`
-* **QR Fallback URI (cho mạng chặn mDNS):** `ws://<LAN_IP>:8081/ws/sdk-ingest`
+* **QR Pairing URI:** `ws://<LAN_IP>:8081/ws/sdk-ingest?pk=<pairing key>`. QR này vừa ghép cặp vừa là đường dự phòng khi mạng chặn mDNS. SDK lưu `pk`, bỏ nó khỏi URL và **không bao giờ gửi `pk` qua mạng** (xem §3.0).
 
 ---
 
@@ -88,12 +88,16 @@
   "systemProxyEnabled": false,
   "certInstalled": false,
   "sandboxed": false,
-  "certPath": "/Users/qa/.proxycore/ca.crt"
+  "certPath": "/Users/qa/.proxycore/ca.crt",
+  "pairingUrl": "ws://192.168.1.42:8081/ws/sdk-ingest?pk=3f9c…",
+  "pairingRequired": true
 }
 ```
 
 * `sandboxed`: `true` khi engine chạy trong App Sandbox của app macOS (không tự bật System Proxy / cài cert được).
 * `certPath`: đường dẫn tuyệt đối tới `ca.crt` trong `--data-dir`.
+* `pairingUrl`: `wsUrl` + `?pk=<pairing key>`, là nội dung mã QR trên Desktop. Khóa nằm trong `<data-dir>/pairing.key` (quyền `0600`, sinh ngẫu nhiên 128-bit ở lần chạy đầu). Chỉ trả cho request từ chính máy này (§4.1).
+* `pairingRequired`: `true` khi Hub bắt buộc handshake ghép cặp.
 ```
 
 ### 2.5. `WSMessage` Envelope
@@ -109,9 +113,27 @@
 
 ## 3. WebSocket Events
 
+### 3.0. SDK pairing handshake (`/ws/sdk-ingest`)
+Mục tiêu: SDK không gửi gì (thông tin thiết bị, flow) cho một máy chỉ *quảng bá* `_proxycore._tcp` trên LAN, và Hub không nhận flow từ thiết bị chưa ghép cặp. Khóa `pk` không bao giờ đi qua mạng.
+
+1. SDK chỉ quay số khi đã có `pk` (quét QR / dán pairing URL). URL quay số: `ws://<host>:<port>/ws/sdk-ingest?cnonce=<16 byte hex ngẫu nhiên>`.
+2. Hub gửi frame đầu tiên `AUTH_CHALLENGE` `{ "hubNonce": "<hex>", "hubProof": "<hex>" }`.
+3. SDK kiểm `hubProof`. Sai → đóng socket, trạng thái "Pairing failed", **không reconnect**, không gửi gì thêm. Đúng → gửi `AUTH_RESPONSE` `{ "sdkProof": "<hex>" }`, rồi mới `DEVICE_HELLO`, flow trong hàng đợi, `HEARTBEAT`.
+4. Hub kiểm `sdkProof`. Trước khi xác thực xong, mọi frame khác `AUTH_RESPONSE` hoặc proof sai → đóng với close code `4401`, reason `pairing rejected`. Không có `cnonce` → đóng `4401` `pairing required` (trừ khi Hub chạy `--allow-unpaired` / `PROXYCORE_ALLOW_UNPAIRED=true`). Hết `10s` mà chưa có proof → đóng.
+
+Công thức (UTF-8, hex chữ thường):
+* `hubProof = HMAC-SHA256(key = pk, msg = "proxycore-hub|" + cnonce + "|" + hubNonce)`
+* `sdkProof = HMAC-SHA256(key = pk, msg = "proxycore-sdk|" + cnonce + "|" + hubNonce)`
+
+Vector kiểm thử dùng chung (Go, Swift, Kotlin): `pk = 0123456789abcdef0123456789abcdef`, `cnonce = cnonce-1`, `hubNonce = hnonce-1` → `hubProof = 8ffc9e33c868e8d298b7a638f0890aeeb0e5502a54a9ad59b11b9bd3572bfe07`, `sdkProof = b1b3fa5379d5f6476fa6bbaa8a94c492f14805888436928a721a474c2f785d9d`.
+
+Giới hạn: kênh vẫn là `ws://` không mã hóa; handshake chặn Hub giả mạo chủ động, không chặn người nghe lén thụ động trên cùng Wi-Fi. SDK iOS mặc định ẩn header/khóa nhạy cảm trước khi gửi (spec 04).
+
 ### 3.1. SDK Ingest Channel (`/ws/sdk-ingest`)
 | Direction | `type` | `payload` | Notes |
 | :--- | :--- | :--- | :--- |
+| Hub -> SDK | `AUTH_CHALLENGE` | `{ "hubNonce": "...", "hubProof": "..." }` | Frame đầu tiên của mọi kết nối (§3.0) |
+| SDK -> Hub | `AUTH_RESPONSE` | `{ "sdkProof": "..." }` | Gửi sau khi SDK kiểm `hubProof`; trước đó SDK không gửi gì khác |
 | SDK -> Hub | `DEVICE_HELLO` | `DeviceInfo` | Đăng ký thiết bị; Hub trả ngay `SYNC_RULES` (chấp nhận alias `device.hello`) |
 | SDK -> Hub | `FLOW_CAPTURED` | `TrafficFlow` | Lưu vào RingBuffer & broadcast `FLOW_NEW` tới UI (chấp nhận alias `flow.captured`) |
 | SDK -> Hub | `HANDOFF_FOCUS` | `TrafficFlow` \| `{ "flowId": "..." }` | QA bấm "Send to Desktop"; upsert vào RingBuffer & broadcast `HANDOFF_HIGHLIGHT` tới UI |
@@ -173,5 +195,5 @@ Hub chấp nhận cả tên có dấu chấm cho các event nhận vào; tên ch
 ### 4.1. Lỗi, bảo mật & CORS
 * Mọi lỗi trả JSON `{"error": "<message>"}` với mã `400` (payload sai), `404` (không tìm thấy) hoặc `500`.
 * Đường dẫn `/api/*` không tồn tại trả `404` dạng JSON (`{"error": "API endpoint not found"}`), không rơi về trang UI.
-* **Không có xác thực**: Hub bind `0.0.0.0`, mọi máy trong LAN đều gọi được API. Chỉ chạy trên mạng tin cậy.
-* CORS mở hoàn toàn (`Access-Control-Allow-Origin: *`) để phục vụ Vite dev server; preflight `OPTIONS` trả `204`.
+* **Chỉ máy local** (`hub.LocalOnly`): Desktop UI, `/ws/ui` và mọi `/api/*` chỉ nhận request từ loopback (`127.0.0.1`, `::1`) và, nếu có header `Origin`, chỉ từ trang `localhost` / `127.0.0.1` / `[::1]`. Máy khác trong LAN hoặc trang web lạ mở trong trình duyệt nhận `403`. Ngoại lệ đi được từ LAN: `/ws/sdk-ingest` (đã có handshake §3.0), `/api/cert` và `/api/system/ca.crt` (điện thoại tải Root CA cho MITM).
+* CORS chỉ phản hồi `Access-Control-Allow-Origin` cho origin local (Vite dev server); preflight `OPTIONS` trả `204`.
