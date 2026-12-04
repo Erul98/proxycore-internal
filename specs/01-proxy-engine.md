@@ -1,4 +1,4 @@
-# Spec 01 — ProxyCore Go Engine v3.2.1 (`engine/`)
+# Spec 01 — ProxyCore Go Engine v3.3.0 (`engine/`)
 
 ## 1. Overview
 `engine/` is a single-binary, zero-runtime-dependency Go 1.22 desktop hub (`CGO_ENABLED=0`) that serves:
@@ -8,7 +8,7 @@
    - SDK Ingestion WebSocket (`/ws/sdk-ingest`) for zero-cert iOS/Android debug SDKs.
    - Desktop UI WebSocket (`/ws/ui`) for real-time flow streaming, handoff highlights & live rules updates.
 2. **mDNS / Bonjour Advertiser**:
-   - Broadcasts `_proxycore._tcp` on `local.` port `8081` with TXT metadata (`version=<EngineVersion>`, currently `3.2.1`; `ws_port=8081`, `proxy_port=8888`, `os=darwin|windows`).
+   - Broadcasts `_proxycore._tcp` on `local.` port `8081` with TXT metadata (`version=<EngineVersion>`, currently `3.3.0`; `ws_port=8081`, `proxy_port=8888`, `os=darwin|windows`).
 3. **Thread-Safe Ring Buffer Store**:
    - Fixed-capacity FIFO circular buffer (`max = 2,000` flows by default, configurable via `--max-flows`).
    - Constant memory footprint with `O(1)` insertion and `sync.RWMutex` safety.
